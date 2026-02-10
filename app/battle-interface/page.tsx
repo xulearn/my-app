@@ -1,5 +1,6 @@
+"use client";
 import React, { useState, useEffect } from 'react';
-import useMatchmaking from './matching-mechanism';
+import useMatchmaking from '../matching-mechanism';
 
 // Simplified representation of a chess piece
 interface Piece {
