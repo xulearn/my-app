@@ -1,166 +1,200 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import useMatchmaking from '../matching-mechanism';
+import { ChessEngine, Piece, Color, PieceType } from '../../lib/chessEngine';
+import Navigation from '../navigation';
 
-// Simplified representation of a chess piece
-interface Piece {
-  type: string; // e.g., 'soldier', 'cannon', 'horse', etc.
-  color: 'red' | 'black';
-  position: string; // e.g., 'a1', 'b2'
-}
+const PIECE_NAMES_RED: Record<PieceType, string> = {
+  king: '帥',
+  advisor: '仕',
+  elephant: '相',
+  knight: '傌',
+  rook: '俥',
+  cannon: '炮',
+  soldier: '兵',
+};
 
-// Initial board setup for Chinese Chess
-const initialBoard: Piece[] = [
-  { type: 'rook', color: 'red', position: 'a1' },
-  { type: 'knight', color: 'red', position: 'b1' },
-  { type: 'elephant', color: 'red', position: 'c1' },
-  { type: 'advisor', color: 'red', position: 'd1' },
-  { type: 'king', color: 'red', position: 'e1' },
-  { type: 'advisor', color: 'red', position: 'f1' },
-  { type: 'elephant', color: 'red', position: 'g1' },
-  { type: 'knight', color: 'red', position: 'h1' },
-  { type: 'rook', color: 'red', position: 'i1' },
-  { type: 'cannon', color: 'red', position: 'b3' },
-  { type: 'cannon', color: 'red', position: 'h3' },
-  { type: 'soldier', color: 'red', position: 'a4' },
-  { type: 'soldier', color: 'red', position: 'c4' },
-  { type: 'soldier', color: 'red', position: 'e4' },
-  { type: 'soldier', color: 'red', position: 'g4' },
-  { type: 'soldier', color: 'red', position: 'i4' },
-  { type: 'rook', color: 'black', position: 'a10' },
-  { type: 'knight', color: 'black', position: 'b10' },
-  { type: 'elephant', color: 'black', position: 'c10' },
-  { type: 'advisor', color: 'black', position: 'd10' },
-  { type: 'king', color: 'black', position: 'e10' },
-  { type: 'advisor', color: 'black', position: 'f10' },
-  { type: 'elephant', color: 'black', position: 'g10' },
-  { type: 'knight', color: 'black', position: 'h10' },
-  { type: 'rook', color: 'black', position: 'i10' },
-  { type: 'cannon', color: 'black', position: 'b8' },
-  { type: 'cannon', color: 'black', position: 'h8' },
-  { type: 'soldier', color: 'black', position: 'a7' },
-  { type: 'soldier', color: 'black', position: 'c7' },
-  { type: 'soldier', color: 'black', position: 'e7' },
-  { type: 'soldier', color: 'black', position: 'g7' },
-  { type: 'soldier', color: 'black', position: 'i7' },
-];
+const PIECE_NAMES_BLACK: Record<PieceType, string> = {
+  king: '將',
+  advisor: '士',
+  elephant: '象',
+  knight: '馬',
+  rook: '車',
+  cannon: '包',
+  soldier: '卒',
+};
 
 const BattleInterface: React.FC = () => {
-  const [board, setBoard] = useState<Piece[]>(initialBoard);
+  const [engine, setEngine] = useState<ChessEngine>(new ChessEngine());
+  const [board, setBoard] = useState<Piece[]>([]);
   const [selectedPiece, setSelectedPiece] = useState<Piece | null>(null);
-  const [turn, setTurn] = useState<'red' | 'black'>('red');
+  const [turn, setTurn] = useState<Color>('red');
   const [matched, setMatched] = useState(false);
-  const [gameStatus, setGameStatus] = useState<'waiting' | 'playing' | 'check' | 'checkmate' | 'draw' | 'resigned'>('waiting');
+  const [gameStatus, setGameStatus] = useState<'waiting' | 'playing' | 'checkmate' | 'draw' | 'resigned'>('waiting');
+  const [players, setPlayers] = useState<{ red: { name: string } | null, black: { name: string } | null }>({ red: null, black: null });
 
-  // Use matchmaking hook
-  const { queue, waiting, enterQueue, leaveQueue } = useMatchmaking({
+  useEffect(() => {
+    setBoard(engine.pieces);
+    setTurn(engine.turn);
+  }, [engine]);
+
+  const { waiting, enterQueue, leaveQueue } = useMatchmaking({
     onMatchFound: (opponentId: string) => {
       setMatched(true);
       setGameStatus('playing');
-      // Additional logic to start the game with opponentId
+      setPlayers({
+        red: { name: 'Player (Red)' },
+        black: { name: 'Opponent (Black)' },
+      });
     },
   });
 
-  // Simplified move validation placeholder
-  const isValidMove = (piece: Piece, toPosition: string): boolean => {
-    // TODO: Implement full Chinese Chess rules
-    return true;
-  };
-
-  const handleSquareClick = (position: string) => {
-    if (!matched || gameStatus !== 'playing') {
-      alert('Please wait for a match before playing.');
-      return;
-    }
+  const handleSquareClick = (x: number, y: number) => {
+    if (!matched || gameStatus !== 'playing') return;
 
     if (selectedPiece) {
-      if (isValidMove(selectedPiece, position)) {
-        // Move piece
-        setBoard((prevBoard) => {
-          const newBoard = prevBoard.map((p) => {
-            if (p.position === selectedPiece.position) {
-              return { ...p, position };
-            }
-            // Capture opponent piece
-            if (p.position === position) {
-              return null as any; // Remove captured piece
-            }
-            return p;
-          }).filter(Boolean) as Piece[];
-          return newBoard;
-        });
+      const success = engine.movePiece(selectedPiece, x, y);
+      if (success) {
+        setBoard([...engine.pieces]);
+        setTurn(engine.turn);
         setSelectedPiece(null);
-        setTurn(turn === 'red' ? 'black' : 'red');
-        // TODO: Check for check, checkmate, draw, update gameStatus
+        // Check for game end conditions here if implemented in engine
       } else {
-        alert('Invalid move');
+        // If clicking another piece of the same color, select it instead
+        const pieceAt = engine.getPieceAt(x, y);
+        if (pieceAt && pieceAt.color === turn) {
+          setSelectedPiece(pieceAt);
+        } else {
+          setSelectedPiece(null);
+        }
       }
     } else {
-      // Select piece if it belongs to current player
-      const piece = board.find((p) => p.position === position && p.color === turn);
-      if (piece) {
+      const piece = engine.getPieceAt(x, y);
+      if (piece && piece.color === turn) {
         setSelectedPiece(piece);
       }
     }
   };
 
-  const handleEnterQueue = () => {
-    // Simulate user ID for demo
-    enterQueue('user1');
-  };
+  const renderSquare = (x: number, y: number) => {
+    const piece = board.find(p => p.position.x === x && p.position.y === y);
+    const isSelected = selectedPiece?.position.x === x && selectedPiece?.position.y === y;
 
-  const handleLeaveQueue = () => {
-    leaveQueue('user1');
+    return (
+      <div
+        key={`${x}-${y}`}
+        onClick={() => handleSquareClick(x, y)}
+        className={`relative w-full h-full flex items-center justify-center cursor-pointer border-[0.5px] border-accent-gold/20
+          ${isSelected ? 'bg-yellow-500/30' : 'hover:bg-white/5'}`}
+      >
+        {/* Board Lines */}
+        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+          <div className="w-full h-[1px] bg-accent-gold/20"></div>
+          <div className="h-full w-[1px] bg-accent-gold/20"></div>
+        </div>
+
+        {piece && (
+          <div
+            className={`relative z-10 w-4/5 h-4/5 rounded-full border-2 flex items-center justify-center text-xl font-bold shadow-lg transition-transform duration-200 hover:scale-110
+              ${piece.color === 'red'
+                ? 'border-red-700 bg-red-100 text-red-700'
+                : 'border-slate-900 bg-slate-100 text-slate-900'}`}
+          >
+            {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
-    <div>
-      <h2>Chinese Chess Battle</h2>
-
-      {!matched ? (
-        <div>
-          <button onClick={handleEnterQueue} disabled={waiting}>
-            Enter Matchmaking Queue
-          </button>
-          <button onClick={handleLeaveQueue} disabled={!waiting}>
-            Leave Matchmaking Queue
-          </button>
-          {waiting && <p>Waiting for opponent...</p>}
-        </div>
-      ) : (
-        <>
-          <div
-            style={{ display: 'grid', gridTemplateColumns: 'repeat(9, 40px)', gridTemplateRows: 'repeat(10, 40px)', gap: '2px' }}
-          >
-            {Array.from({ length: 90 }).map((_, idx) => {
-              const col = String.fromCharCode('a'.charCodeAt(0) + (idx % 9));
-              const row = Math.floor(idx / 9) + 1;
-              const pos = `${col}${row}`;
-              const piece = board.find((p) => p.position === pos);
-              return (
-                <div
-                  key={pos}
-                  onClick={() => handleSquareClick(pos)}
-                  style={{
-                    width: 40,
-                    height: 40,
-                    border: '1px solid black',
-                    backgroundColor: selectedPiece?.position === pos ? 'yellow' : 'white',
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    cursor: 'pointer',
-                  }}
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background text-foreground">
+      <div className="max-w-4xl w-full">
+        {!matched ? (
+          <div className="glass-panel p-12 text-center animate-in fade-in zoom-in duration-500">
+            <h1 className="traditional-text text-5xl text-accent-gold mb-8">开始对战</h1>
+            <p className="mb-8 text-foreground/70">进入匹配队列，寻找志同道合的棋友。</p>
+            <div className="flex justify-center gap-4">
+              <button
+                onClick={() => enterQueue('user1')}
+                disabled={waiting}
+                className="btn-primary"
+              >
+                {waiting ? '正在寻找对手...' : '开始匹配'}
+              </button>
+              {waiting && (
+                <button
+                  onClick={() => leaveQueue('user1')}
+                  className="glass-panel px-8 py-3 hover:bg-white/10"
                 >
-                  {piece ? `${piece.color[0].toUpperCase()}-${piece.type[0].toUpperCase()}` : ''}
-                </div>
-              );
-            })}
+                  取消匹配
+                </button>
+              )}
+            </div>
           </div>
-          <div>Current turn: {turn}</div>
-          <div>Game status: {gameStatus}</div>
-        </>
-      )}
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+            {/* Game Info - Left */}
+            <div className="lg:col-span-1 flex flex-col gap-4">
+              <div className="glass-panel p-6">
+                <h3 className="text-accent-gold font-bold mb-4 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-accent-gold animate-pulse"></span>
+                  对局信息
+                </h3>
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between items-center">
+                    <span className="text-foreground/50">黑方 (TOP)</span>
+                    <span className="font-bold">{players.black?.name}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-foreground/50">红方 (BOTTOM)</span>
+                    <span className="font-bold text-accent-red">{players.red?.name}</span>
+                  </div>
+                  <div className="mt-4 pt-4 border-t border-white/5 flex justify-between items-center">
+                    <span>当前回合</span>
+                    <span className={`px-2 py-1 rounded font-bold ${turn === 'red' ? 'bg-red-900/40 text-red-500' : 'bg-slate-800 text-slate-200'}`}>
+                      {turn === 'red' ? '红方' : '黑方'}走子
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="glass-panel p-6 flex flex-col gap-3">
+                <button className="w-full py-2 rounded border border-white/10 hover:bg-white/5 transition-colors">求和</button>
+                <button className="w-full py-2 rounded border border-red-900/30 text-red-500 hover:bg-red-900/20 transition-colors">认输</button>
+              </div>
+
+              <Navigation />
+            </div>
+
+            {/* Chess Board - Middle/Right */}
+            <div className="lg:col-span-2 flex flex-col items-center">
+              <div
+                className="bg-[#d2b48c] border-8 border-[#8b4513] rounded shadow-2xl overflow-hidden"
+                style={{
+                  width: 'min(90vw, 500px)',
+                  aspectRatio: '9 / 10',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(9, 11.11%)',
+                  gridTemplateRows: 'repeat(10, 10%)',
+                }}
+              >
+                {Array.from({ length: 90 }).map((_, idx) => {
+                  const x = idx % 9;
+                  const y = 9 - Math.floor(idx / 9); // y=0 is bottom
+                  return renderSquare(x, y);
+                })}
+              </div>
+
+              {/* River Text */}
+              <div className="absolute top-1/2 left-0 right-0 pointer-events-none flex justify-center gap-20 traditional-text text-3xl text-black/20 select-none">
+                <span>楚 河</span>
+                <span>漢 界</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

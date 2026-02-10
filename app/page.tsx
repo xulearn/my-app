@@ -1,34 +1,75 @@
 import React from 'react';
 import Navigation from './navigation';
+import Image from 'next/image';
 
 export default function Home() {
   return (
-    <main style={{ padding: '2rem', maxWidth: '800px', margin: '0 auto' }}>
-      <header style={{ textAlign: 'center', marginBottom: '2rem' }}>
-        <h1>Welcome to Chinese Chess Online</h1>
-        <p>Experience the classic Chinese Chess game online with real-time multiplayer battles.</p>
-      </header>
+    <main className="min-h-screen relative flex flex-col items-center">
+      {/* Hero Section */}
+      <section className="relative w-full h-[80vh] flex flex-col items-center justify-center overflow-hidden">
+        {/* Hero Background */}
+        <div className="absolute inset-0 z-0">
+          <Image
+            src="/hero-bg.png"
+            alt="Chinese Chess Hero"
+            fill
+            className="object-cover opacity-60"
+            priority
+          />
+          <div className="absolute inset-0 hero-gradient" />
+        </div>
 
-      {/* Placeholder for login component */}
-      <section style={{ marginBottom: '2rem' }}>
-        <h2>Login</h2>
-        {/* Login form or component goes here */}
+        {/* Hero Content */}
+        <div className="relative z-10 text-center px-4 max-w-4xl animate-in fade-in slide-in-from-bottom-8 duration-1000">
+          <h1 className="traditional-text text-6xl md:text-8xl text-accent-gold mb-4 drop-shadow-2xl">
+            中国象棋
+          </h1>
+          <p className="text-xl md:text-2xl text-foreground font-light mb-8 tracking-widest uppercase">
+            Chinese Chess Online
+          </p>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <button className="btn-primary text-xl">
+              立即开始游戏
+            </button>
+            <button className="glass-panel px-8 py-3 font-semibold hover:bg-white/10 transition-colors">
+              查看游戏规则
+            </button>
+          </div>
+        </div>
       </section>
 
-      {/* Features showcase */}
-      <section style={{ marginBottom: '2rem' }}>
-        <h2>Game Features</h2>
-        <ul>
-          <li>Real-time online multiplayer</li>
-          <li>Standard Chinese Chess rules enforcement</li>
-          <li>Matchmaking queue with estimated wait time</li>
-          <li>Responsive design for desktop and mobile</li>
-          <li>Resign, offer draw, and game status indicators</li>
-        </ul>
+      {/* Features Section */}
+      <section className="w-full max-w-6xl px-6 py-20 grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="glass-panel p-8 text-center hover:border-accent-gold/30 transition-all duration-300">
+          <div className="text-accent-gold text-4xl mb-4">⚔️</div>
+          <h3 className="text-xl font-bold mb-3">实时在线对战</h3>
+          <p className="text-foreground/70 text-sm leading-relaxed">
+            与全球玩家实时博弈，体验最纯粹的象棋竞技快感。稳定的同步技术确保毫秒级响应。
+          </p>
+        </div>
+        <div className="glass-panel p-8 text-center hover:border-accent-gold/30 transition-all duration-300">
+          <div className="text-accent-gold text-4xl mb-4">🏠</div>
+          <h3 className="text-xl font-bold mb-3">智能匹配系统</h3>
+          <p className="text-foreground/70 text-sm leading-relaxed">
+            快速寻找旗鼓相当的对手，支持等待时长预估，让每一场对局都充满挑战。
+          </p>
+        </div>
+        <div className="glass-panel p-8 text-center hover:border-accent-gold/30 transition-all duration-300">
+          <div className="text-accent-gold text-4xl mb-4">📱</div>
+          <h3 className="text-xl font-bold mb-3">多端完美适配</h3>
+          <p className="text-foreground/70 text-sm leading-relaxed">
+            无论是在桌面端大屏还是移动端小屏，都能享受流畅、优雅的操作体验。
+          </p>
+        </div>
       </section>
 
-      {/* Navigation to other pages */}
-      <Navigation />
+      {/* Navigation Footer */}
+      <footer className="w-full py-12 border-t border-white/5 flex flex-col items-center bg-black/20">
+        <Navigation />
+        <p className="mt-8 text-foreground/40 text-xs">
+          © 2026 Chinese Chess Online. 保留所有权利。
+        </p>
+      </footer>
     </main>
   );
 }
