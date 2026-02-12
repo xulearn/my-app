@@ -2,6 +2,7 @@ import React from 'react';
 import Navigation from './navigation';
 import Image from 'next/image';
 import AuthComponent from '../components/auth-component';
+import Leaderboard from '../components/leaderboard';
 
 export default function Home() {
   return (
@@ -34,6 +35,12 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* Leaderboard Section */}
+      <div className="w-full bg-black/40 py-20 relative overflow-hidden">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-accent-gold/5 blur-[120px] rounded-full pointer-events-none" />
+        <Leaderboard />
+      </div>
 
       {/* Features Section */}
       <section className="w-full max-w-6xl px-6 py-20 grid grid-cols-1 md:grid-cols-3 gap-8">

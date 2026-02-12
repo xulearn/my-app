@@ -34,7 +34,7 @@ const BattleInterface: React.FC = () => {
   const [selectedPiece, setSelectedPiece] = useState<Piece | null>(null);
   const [turn, setTurn] = useState<Color>('red');
   const [matched, setMatched] = useState(false);
-  const [gameStatus, setGameStatus] = useState<'waiting' | 'playing' | 'checkmate' | 'draw' | 'resigned'>('waiting');
+  const [gameStatus, setGameStatus] = useState<'waiting' | 'playing' | 'checkmate' | 'draw' | 'resigned' | 'finished'>('waiting');
   const [players, setPlayers] = useState<{ red: { id: string, name: string } | null, black: { id: string, name: string } | null }>({ red: null, black: null });
   const [myRole, setMyRole] = useState<Color | null>(null);
   const [matchId, setMatchId] = useState<string | null>(null);
@@ -82,6 +82,83 @@ const BattleInterface: React.FC = () => {
       });
     },
   });
+
+  const [resultModal, setResultModal] = useState<{ winner: string | null, type: string } | null>(null);
+
+  // ... (previous useEffects)
+
+  const saveGameResult = async (winnerId: string | null, type: string) => {
+    if (!matchId || !user) return;
+
+    const winnerRole = winnerId === user.id ? myRole : (myRole === 'red' ? 'black' : 'red');
+
+    // 1. Record in history
+    await supabase.from('game_history').insert({
+      match_id: matchId,
+      player_red_id: myRole === 'red' ? user.id : players.red?.id,
+      player_black_id: myRole === 'black' ? user.id : players.black?.id,
+      winner_id: winnerId,
+      result_type: type,
+    });
+
+    // 2. Simple Elo update (Placeholder logic for demo)
+    // In production, this should be a DB function for security
+    const { data: profile } = await supabase.from('profiles').select('elo_rating, total_wins, total_losses').eq('id', user.id).single();
+    if (profile) {
+      const isWinner = winnerId === user.id;
+      const isDraw = winnerId === null;
+      let newElo = profile.elo_rating;
+
+      if (isWinner) newElo += 25;
+      else if (isDraw) newElo += 5;
+      else newElo -= 20;
+
+      await supabase.from('profiles').update({
+        elo_rating: newElo,
+        total_wins: isWinner ? profile.total_wins + 1 : profile.total_wins,
+        total_losses: !isWinner && !isDraw ? profile.total_losses + 1 : profile.total_losses
+      }).eq('id', user.id);
+    }
+
+    setGameStatus('finished');
+    setResultModal({ winner: winnerId === user.id ? 'You' : (winnerId ? 'Opponent' : null), type });
+  };
+
+  const handleResign = () => {
+    if (!matched || gameStatus !== 'playing') return;
+    const opponentId = players.red?.id === user?.id ? players.black?.id : players.red?.id;
+    saveGameResult(opponentId || null, 'resignation');
+
+    // Broadcast to opponent
+    supabase.channel(`match_${matchId}`).send({
+      type: 'broadcast',
+      event: 'game_over',
+      payload: { winnerId: opponentId, type: 'resignation' },
+    });
+  };
+
+  const handleOfferDraw = () => {
+    // For simplicity, automatically accept draw in this version
+    saveGameResult(null, 'draw');
+    supabase.channel(`match_${matchId}`).send({
+      type: 'broadcast',
+      event: 'game_over',
+      payload: { winnerId: null, type: 'draw' },
+    });
+  };
+
+  useEffect(() => {
+    if (!matchId) return;
+    const channel = supabase.channel(`match_${matchId}`);
+    channel
+      .on('broadcast', { event: 'game_over' }, ({ payload }) => {
+        setResultModal({ winner: payload.winnerId === user?.id ? 'You' : (payload.winnerId ? 'Opponent' : null), type: payload.type });
+        setGameStatus('finished');
+      })
+      .subscribe();
+
+    return () => { channel.unsubscribe(); };
+  }, [matchId, user]);
 
   const handleSquareClick = (x: number, y: number) => {
     if (!matched || gameStatus !== 'playing' || turn !== myRole) return;
@@ -150,6 +227,26 @@ const BattleInterface: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background text-foreground">
       <div className="max-w-4xl w-full">
+        {/* Result Modal */}
+        {resultModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4">
+            <div className="glass-panel p-10 text-center max-w-sm w-full animate-in zoom-in duration-300 border-accent-gold/50">
+              <h2 className="traditional-text text-5xl text-accent-gold mb-4">
+                {resultModal.winner === 'You' ? '大捷' : (resultModal.winner === 'Opponent' ? '惜败' : '言和')}
+              </h2>
+              <p className="text-foreground/70 mb-8 uppercase tracking-widest">
+                {resultModal.type === 'resignation' ? '对方已认输' : (resultModal.type === 'draw' ? '提议和棋' : '对局结束')}
+              </p>
+              <button
+                onClick={() => window.location.href = '/'}
+                className="btn-primary w-full"
+              >
+                返回大厅
+              </button>
+            </div>
+          </div>
+        )}
+
         {!matched ? (
           <div className="glass-panel p-12 text-center animate-in fade-in zoom-in duration-500">
             <h1 className="traditional-text text-5xl text-accent-gold mb-8">开始对战</h1>
@@ -200,8 +297,18 @@ const BattleInterface: React.FC = () => {
               </div>
 
               <div className="glass-panel p-6 flex flex-col gap-3">
-                <button className="w-full py-2 rounded border border-white/10 hover:bg-white/5 transition-colors">求和</button>
-                <button className="w-full py-2 rounded border border-red-900/30 text-red-500 hover:bg-red-900/20 transition-colors">认输</button>
+                <button
+                  onClick={handleOfferDraw}
+                  className="w-full py-2 rounded border border-white/10 hover:bg-white/5 transition-colors"
+                >
+                  求和
+                </button>
+                <button
+                  onClick={handleResign}
+                  className="w-full py-2 rounded border border-red-900/30 text-red-500 hover:bg-red-900/20 transition-colors"
+                >
+                  认输
+                </button>
               </div>
 
               <Navigation />
