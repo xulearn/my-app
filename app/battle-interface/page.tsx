@@ -6,6 +6,8 @@ import Navigation from '../navigation';
 import { supabase } from '../../lib/supabase';
 import { User } from '@supabase/supabase-js';
 
+export const dynamic = 'force-dynamic';
+
 const PIECE_NAMES_RED: Record<PieceType, string> = {
   king: '帥',
   advisor: '仕',
