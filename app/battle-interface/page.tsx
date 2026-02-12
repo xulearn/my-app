@@ -3,6 +3,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import useMatchmaking from '../matching-mechanism';
 import { ChessEngine, Piece, Color, PieceType } from '../../lib/chessEngine';
 import Navigation from '../navigation';
+import { supabase } from '../../lib/supabase';
+import { User } from '@supabase/supabase-js';
 
 const PIECE_NAMES_RED: Record<PieceType, string> = {
   king: '帥',
@@ -31,36 +33,72 @@ const BattleInterface: React.FC = () => {
   const [turn, setTurn] = useState<Color>('red');
   const [matched, setMatched] = useState(false);
   const [gameStatus, setGameStatus] = useState<'waiting' | 'playing' | 'checkmate' | 'draw' | 'resigned'>('waiting');
-  const [players, setPlayers] = useState<{ red: { name: string } | null, black: { name: string } | null }>({ red: null, black: null });
+  const [players, setPlayers] = useState<{ red: { id: string, name: string } | null, black: { id: string, name: string } | null }>({ red: null, black: null });
+  const [myRole, setMyRole] = useState<Color | null>(null);
+  const [matchId, setMatchId] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
-    setBoard(engine.pieces);
+    supabase.auth.getUser().then(({ data: { user } }) => setUser(user));
+  }, []);
+
+  useEffect(() => {
+    setBoard([...engine.pieces]);
     setTurn(engine.turn);
   }, [engine]);
 
+  // Handle Realtime Move Synchronization
+  useEffect(() => {
+    if (!matchId) return;
+
+    const channel = supabase.channel(`match_${matchId}`);
+
+    channel
+      .on('broadcast', { event: 'move' }, ({ payload }) => {
+        const { from, to } = payload;
+        const piece = engine.getPieceAt(from.x, from.y);
+        if (piece) {
+          engine.movePiece(piece, to.x, to.y);
+          setBoard([...engine.pieces]);
+          setTurn(engine.turn);
+        }
+      })
+      .subscribe();
+
+    return () => { channel.unsubscribe(); };
+  }, [matchId, engine]);
+
   const { waiting, enterQueue, leaveQueue } = useMatchmaking({
-    onMatchFound: (opponentId: string) => {
+    onMatchFound: (id, opponentId, role) => {
+      setMatchId(id);
       setMatched(true);
       setGameStatus('playing');
+      setMyRole(role);
       setPlayers({
-        red: { name: 'Player (Red)' },
-        black: { name: 'Opponent (Black)' },
+        red: { id: role === 'red' ? user?.id || 'me' : opponentId, name: role === 'red' ? '你 (红方)' : '对手 (红方)' },
+        black: { id: role === 'black' ? user?.id || 'me' : opponentId, name: role === 'black' ? '你 (黑方)' : '对手 (黑方)' },
       });
     },
   });
 
   const handleSquareClick = (x: number, y: number) => {
-    if (!matched || gameStatus !== 'playing') return;
+    if (!matched || gameStatus !== 'playing' || turn !== myRole) return;
 
     if (selectedPiece) {
+      const from = { ...selectedPiece.position };
       const success = engine.movePiece(selectedPiece, x, y);
       if (success) {
         setBoard([...engine.pieces]);
         setTurn(engine.turn);
         setSelectedPiece(null);
-        // Check for game end conditions here if implemented in engine
+
+        // Broadcast move to opponent
+        supabase.channel(`match_${matchId}`).send({
+          type: 'broadcast',
+          event: 'move',
+          payload: { from, to: { x, y } },
+        });
       } else {
-        // If clicking another piece of the same color, select it instead
         const pieceAt = engine.getPieceAt(x, y);
         if (pieceAt && pieceAt.color === turn) {
           setSelectedPiece(pieceAt);
@@ -116,7 +154,7 @@ const BattleInterface: React.FC = () => {
             <p className="mb-8 text-foreground/70">进入匹配队列，寻找志同道合的棋友。</p>
             <div className="flex justify-center gap-4">
               <button
-                onClick={() => enterQueue('user1')}
+                onClick={() => enterQueue(user?.id || 'anonymous')}
                 disabled={waiting}
                 className="btn-primary"
               >
@@ -124,7 +162,7 @@ const BattleInterface: React.FC = () => {
               </button>
               {waiting && (
                 <button
-                  onClick={() => leaveQueue('user1')}
+                  onClick={() => leaveQueue()}
                   className="glass-panel px-8 py-3 hover:bg-white/10"
                 >
                   取消匹配

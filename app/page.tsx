@@ -1,12 +1,13 @@
 import React from 'react';
 import Navigation from './navigation';
 import Image from 'next/image';
+import AuthComponent from '../components/auth-component';
 
 export default function Home() {
   return (
     <main className="min-h-screen relative flex flex-col items-center">
       {/* Hero Section */}
-      <section className="relative w-full h-[80vh] flex flex-col items-center justify-center overflow-hidden">
+      <section className="relative w-full min-h-[90vh] flex flex-col items-center justify-center overflow-hidden py-20">
         {/* Hero Background */}
         <div className="absolute inset-0 z-0">
           <Image
@@ -20,20 +21,16 @@ export default function Home() {
         </div>
 
         {/* Hero Content */}
-        <div className="relative z-10 text-center px-4 max-w-4xl animate-in fade-in slide-in-from-bottom-8 duration-1000">
+        <div className="relative z-10 text-center px-4 max-w-4xl animate-in fade-in slide-in-from-bottom-8 duration-1000 flex flex-col items-center">
           <h1 className="traditional-text text-6xl md:text-8xl text-accent-gold mb-4 drop-shadow-2xl">
             中国象棋
           </h1>
-          <p className="text-xl md:text-2xl text-foreground font-light mb-8 tracking-widest uppercase">
+          <p className="text-xl md:text-2xl text-foreground font-light mb-12 tracking-widest uppercase">
             Chinese Chess Online
           </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="btn-primary text-xl">
-              立即开始游戏
-            </button>
-            <button className="glass-panel px-8 py-3 font-semibold hover:bg-white/10 transition-colors">
-              查看游戏规则
-            </button>
+
+          <div className="w-full flex justify-center mt-4">
+            <AuthComponent />
           </div>
         </div>
       </section>
