@@ -178,8 +178,19 @@ const BattleInterface: React.FC = () => {
     return () => { channel.unsubscribe(); };
   }, [matchId, user]);
 
-  const handleSquareClick = (x: number, y: number) => {
+  // Coordinate Projection for Relative POV
+  const getX = (engineX: number) => (myRole === 'black' ? 8 - engineX : engineX);
+  const getY = (engineY: number) => (myRole === 'black' ? engineY : 9 - engineY);
+
+  // Inverse mapping for clicks
+  const getEngineX = (screenX: number) => (myRole === 'black' ? 8 - screenX : screenX);
+  const getEngineY = (screenY: number) => (myRole === 'black' ? screenY : 9 - screenY);
+
+  const handleSquareClick = (screenX: number, screenY: number) => {
     if (!matched || gameStatus !== 'playing' || turn !== myRole) return;
+
+    const x = getEngineX(screenX);
+    const y = getEngineY(screenY);
 
     if (selectedPiece) {
       const from = { ...selectedPiece.position };
@@ -228,25 +239,32 @@ const BattleInterface: React.FC = () => {
 
   const renderPiece = (piece: Piece) => {
     const isSelected = selectedPiece?.id === piece.id;
-    // Map engine coordinates (0-8, 0-9) to board percentage
-    const xPos = (piece.position.x / 8) * 100;
-    const yPos = ((9 - piece.position.y) / 9) * 100;
+    // Projects engine coordinates to display coordinates
+    const sx = getX(piece.position.x);
+    const sy = getY(piece.position.y);
+
+    // Map to percentage
+    const xPos = (sx / 8) * 100;
+    const yPos = (sy / 9) * 100;
 
     return (
       <div
         key={piece.id}
         onClick={(e) => {
           e.stopPropagation();
-          handleSquareClick(piece.position.x, piece.position.y);
+          handleSquareClick(sx, sy);
         }}
-        className={`absolute z-10 w-[10%] h-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 flex items-center justify-center text-xl font-bold shadow-lg transition-all duration-300 cursor-pointer
+        className={`absolute z-10 w-[11%] h-[10%] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] flex items-center justify-center text-2xl font-bold transition-all duration-300 cursor-pointer select-none
           ${piece.color === 'red'
-            ? 'border-red-700 bg-red-100 text-red-700'
-            : 'border-slate-900 bg-slate-100 text-slate-900'}
-          ${isSelected ? 'scale-125 ring-4 ring-accent-gold z-20 shadow-accent-gold/50' : 'hover:scale-110'}`}
+            ? 'border-[#ff4d4d] bg-gradient-to-br from-[#ff0000] to-[#8b0000] text-white shadow-[0_0_15px_rgba(255,0,0,0.4)]'
+            : 'border-[#4deeff] bg-gradient-to-br from-[#00d2ff] to-[#003d4d] text-[#e0ffff] shadow-[0_0_15px_rgba(0,210,255,0.4)]'}
+          ${isSelected ? 'scale-125 ring-[6px] ring-white/50 z-20 shadow-[0_0_30px_white]' : 'hover:scale-110'}
+          animate-in fade-in zoom-in duration-500`}
         style={{ left: `${xPos}%`, top: `${yPos}%` }}
       >
-        {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
+        <div className="traditional-text text-3xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+          {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
+        </div>
       </div>
     );
   };
@@ -359,17 +377,18 @@ const BattleInterface: React.FC = () => {
               {/* Check (将军) Notification */}
               {isCheck && (
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
-                  <div className="traditional-text text-8xl text-red-600 animate-ping opacity-75">将</div>
-                  <div className="traditional-text text-8xl text-red-600 absolute top-0 left-0">将</div>
+                  <div className="traditional-text text-9xl text-red-600 animate-ping opacity-75 drop-shadow-[0_0_20px_white]">将</div>
+                  <div className="traditional-text text-9xl text-red-600 absolute top-0 left-0 drop-shadow-[0_0_20px_white]">将</div>
                 </div>
               )}
 
               <div
-                className="relative bg-[#d2b48c] border-[12px] border-[#8b4513] rounded shadow-2xl select-none"
+                className="relative bg-[#cda978] border-[8px] border-[#4a2e19] rounded shadow-[0_0_60px_rgba(0,0,0,0.5)] select-none"
                 style={{
                   width: 'min(90vw, 550px)',
-                  aspectRatio: '8 / 9', // Standard Chinese Chess board ratio
-                  padding: '5%' // Relative padding
+                  aspectRatio: '8 / 9',
+                  padding: '4%',
+                  backgroundImage: 'radial-gradient(circle, #e6c596 0%, #cda978 100%)'
                 }}
               >
                 {/* Inner Board Area for Lines */}
@@ -377,46 +396,98 @@ const BattleInterface: React.FC = () => {
                   className="relative w-full h-full"
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
-                    const x = Math.round(((e.clientX - rect.left) / rect.width) * 8);
-                    const y = Math.round(9 - ((e.clientY - rect.top) / rect.height) * 9);
-                    if (x >= 0 && x <= 8 && y >= 0 && y <= 9) {
-                      handleSquareClick(x, y);
+                    const sx = Math.round(((e.clientX - rect.left) / rect.width) * 8);
+                    const sy = Math.round(((e.clientY - rect.top) / rect.height) * 9);
+                    if (sx >= 0 && sx <= 8 && sy >= 0 && sy <= 9) {
+                      handleSquareClick(sx, sy);
                     }
                   }}
                 >
                   {/* Horizontal Lines */}
                   {Array.from({ length: 10 }).map((_, i) => (
-                    <div key={`h-${i}`} className="absolute left-0 right-0 h-[2px] bg-black/60" style={{ top: `${(i / 9) * 100}%` }} />
+                    <div
+                      key={`h-${i}`}
+                      className={`absolute left-0 right-0 ${i === 0 || i === 9 || i === 4 || i === 5 ? 'h-[3px]' : 'h-[1.5px]'} bg-[#2c1a0c]/80`}
+                      style={{ top: `${(i / 9) * 100}%` }}
+                    />
                   ))}
                   {/* Vertical Lines */}
                   {Array.from({ length: 9 }).map((_, i) => (
-                    <div key={`v-${i}`} className="absolute top-0 bottom-0 w-[2px] bg-black/60" style={{ left: `${(i / 8) * 100}%` }} />
+                    <div
+                      key={`v-${i}`}
+                      className="absolute top-0 bottom-0 w-0 h-full overflow-visible"
+                      style={{ left: `${(i / 8) * 100}%` }}
+                    >
+                      {/* Only render line halves if split by river, or full if edge */}
+                      <div className={`absolute top-0 w-[1.5px] bg-[#2c1a0c]/80 h-[44.44%] ${i === 0 || i === 8 ? 'w-[3px]' : ''}`} />
+                      <div className={`absolute bottom-0 w-[1.5px] bg-[#2c1a0c]/80 h-[44.44%] ${i === 0 || i === 8 ? 'w-[3px]' : ''}`} />
+                      {/* Render full edges */}
+                      {(i === 0 || i === 8) && (
+                        <div className="absolute inset-0 w-[3px] bg-[#2c1a0c]/80" />
+                      )}
+                    </div>
                   ))}
 
                   {/* River Area */}
-                  <div className="absolute top-[44.44%] bottom-[44.44%] left-0 right-0 bg-[#d2b48c] z-0 flex justify-between items-center px-8 sm:px-12 italic text-xl sm:text-2xl font-serif text-black/40 pointer-events-none">
-                    <span>楚 河</span>
-                    <span>漢 界</span>
+                  <div className="absolute top-[44.44%] bottom-[44.44%] left-0 right-0 bg-transparent z-0 flex justify-between items-center px-8 sm:px-12 pointer-events-none">
+                    <span className="traditional-text text-3xl sm:text-4xl text-[#2c1a0c]/60">楚 河</span>
+                    <span className="traditional-text text-3xl sm:text-4xl text-[#2c1a0c]/60">漢 界</span>
                   </div>
+
+                  {/* Star Points (Decoration) */}
+                  {[
+                    [1, 2], [7, 2], [0, 3], [2, 3], [4, 3], [6, 3], [8, 3],
+                    [1, 7], [7, 7], [0, 6], [2, 6], [4, 6], [6, 6], [8, 6]
+                  ].map(([ex, ey]) => {
+                    const sx = getX(ex);
+                    const sy = getY(ey);
+                    return (
+                      <div
+                        key={`star-${ex}-${ey}`}
+                        className="absolute w-2 h-2 bg-[#2c1a0c] -translate-x-1/2 -translate-y-1/2 rotate-45"
+                        style={{ left: `${(sx / 8) * 100}%`, top: `${(sy / 9) * 100}%` }}
+                      />
+                    );
+                  })}
 
                   {/* Palaces (X marks) */}
                   <svg className="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 8 9">
-                    <line x1="3" y1="0" x2="5" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                    <line x1="5" y1="0" x2="3" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                    <line x1="3" y1="7" x2="5" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                    <line x1="5" y1="7" x2="3" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                    {/* Top Palace */}
+                    <line
+                      x1={getX(myRole === 'black' ? 3 : 3)} y1={getY(myRole === 'black' ? 7 : 0)}
+                      x2={getX(myRole === 'black' ? 5 : 5)} y2={getY(myRole === 'black' ? 9 : 2)}
+                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
+                    />
+                    <line
+                      x1={getX(myRole === 'black' ? 5 : 5)} y1={getY(myRole === 'black' ? 7 : 0)}
+                      x2={getX(myRole === 'black' ? 3 : 3)} y2={getY(myRole === 'black' ? 9 : 2)}
+                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
+                    />
+                    {/* Bottom Palace */}
+                    <line
+                      x1={getX(myRole === 'black' ? 3 : 3)} y1={getY(myRole === 'black' ? 0 : 7)}
+                      x2={getX(myRole === 'black' ? 5 : 5)} y2={getY(myRole === 'black' ? 2 : 9)}
+                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
+                    />
+                    <line
+                      x1={getX(myRole === 'black' ? 5 : 5)} y1={getY(myRole === 'black' ? 0 : 7)}
+                      x2={getX(myRole === 'black' ? 3 : 3)} y2={getY(myRole === 'black' ? 2 : 9)}
+                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
+                    />
                   </svg>
 
                   {/* Valid Move Highlights */}
                   {selectedPiece && Array.from({ length: 90 }).map((_, idx) => {
-                    const x = idx % 9;
-                    const y = Math.floor(idx / 9);
-                    if (engine.isValidMove(selectedPiece, x, y)) {
+                    const ex = idx % 9;
+                    const ey = Math.floor(idx / 9);
+                    if (engine.isValidMove(selectedPiece, ex, ey)) {
+                      const sx = getX(ex);
+                      const sy = getY(ey);
                       return (
                         <div
-                          key={`dest-${x}-${y}`}
-                          className="absolute w-4 h-4 bg-accent-gold/40 rounded-full -translate-x-1/2 -translate-y-1/2 z-10"
-                          style={{ left: `${(x / 8) * 100}%`, top: `${((9 - y) / 9) * 100}%` }}
+                          key={`dest-${ex}-${ey}`}
+                          className="absolute w-5 h-5 bg-white/40 rounded-full -translate-x-1/2 -translate-y-1/2 z-10 animate-pulse border-2 border-white/60"
+                          style={{ left: `${(sx / 8) * 100}%`, top: `${(sy / 9) * 100}%` }}
                         />
                       );
                     }
