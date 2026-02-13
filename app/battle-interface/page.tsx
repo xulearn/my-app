@@ -39,6 +39,7 @@ const BattleInterface: React.FC = () => {
   const [myRole, setMyRole] = useState<Color | null>(null);
   const [matchId, setMatchId] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [isCheck, setIsCheck] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => setUser(user));
@@ -63,6 +64,21 @@ const BattleInterface: React.FC = () => {
           engine.movePiece(piece, to.x, to.y);
           setBoard([...engine.pieces]);
           setTurn(engine.turn);
+
+          // Check if my king is now in check
+          if (myRole && engine.isKingInCheck(myRole)) {
+            setIsCheck(true);
+            setTimeout(() => setIsCheck(false), 2000);
+          }
+
+          // Check for Victory (King Capture)
+          const redKing = engine.findKing('red');
+          const blackKing = engine.findKing('black');
+          if (!redKing || !blackKing) {
+            const winnerColor = redKing ? 'red' : 'black';
+            const winnerId = players[winnerColor]?.id || null;
+            saveGameResult(winnerId, 'checkmate');
+          }
         }
       })
       .subscribe();
@@ -179,6 +195,21 @@ const BattleInterface: React.FC = () => {
           event: 'move',
           payload: { from, to: { x, y } },
         });
+
+        // Check for "将军" after move
+        if (engine.isKingInCheck(engine.turn)) {
+          setIsCheck(true);
+          setTimeout(() => setIsCheck(false), 2000);
+        }
+
+        // Check for Victory (King Capture)
+        const redKing = engine.findKing('red');
+        const blackKing = engine.findKing('black');
+        if (!redKing || !blackKing) {
+          const winnerColor = redKing ? 'red' : 'black';
+          const winnerId = players[winnerColor]?.id || null;
+          saveGameResult(winnerId, 'checkmate');
+        }
       } else {
         const pieceAt = engine.getPieceAt(x, y);
         if (pieceAt && pieceAt.color === turn) {
@@ -324,64 +355,78 @@ const BattleInterface: React.FC = () => {
             </div>
 
             {/* Chess Board - Middle/Right */}
-            <div className="lg:col-span-2 flex flex-col items-center">
+            <div className="lg:col-span-2 flex flex-col items-center relative">
+              {/* Check (将军) Notification */}
+              {isCheck && (
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
+                  <div className="traditional-text text-8xl text-red-600 animate-ping opacity-75">将</div>
+                  <div className="traditional-text text-8xl text-red-600 absolute top-0 left-0">将</div>
+                </div>
+              )}
+
               <div
-                className="relative bg-[#d2b48c] border-[12px] border-[#8b4513] rounded shadow-2xl p-8 select-none"
+                className="relative bg-[#d2b48c] border-[12px] border-[#8b4513] rounded shadow-2xl select-none"
                 style={{
                   width: 'min(90vw, 550px)',
-                  aspectRatio: '9 / 10',
-                }}
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const x = Math.round(((e.clientX - rect.left - 32) / (rect.width - 64)) * 8);
-                  const y = Math.round(9 - ((e.clientY - rect.top - 32) / (rect.height - 64)) * 9);
-                  if (x >= 0 && x <= 8 && y >= 0 && y <= 9) {
-                    handleSquareClick(x, y);
-                  }
+                  aspectRatio: '8 / 9', // Standard Chinese Chess board ratio
+                  padding: '5%' // Relative padding
                 }}
               >
-                {/* Horizontal Lines */}
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <div key={`h-${i}`} className="absolute left-8 right-8 h-[2px] bg-black/60" style={{ top: `${(i / 9) * 100}%`, marginTop: '32px', width: 'calc(100% - 64px)' }} />
-                ))}
-                {/* Vertical Lines */}
-                {Array.from({ length: 9 }).map((_, i) => (
-                  <div key={`v-${i}`} className="absolute top-8 bottom-8 w-[2px] bg-black/60" style={{ left: `${(i / 8) * 100}%`, marginLeft: '32px', height: 'calc(100% - 64px)' }} />
-                ))}
+                {/* Inner Board Area for Lines */}
+                <div
+                  className="relative w-full h-full"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = Math.round(((e.clientX - rect.left) / rect.width) * 8);
+                    const y = Math.round(9 - ((e.clientY - rect.top) / rect.height) * 9);
+                    if (x >= 0 && x <= 8 && y >= 0 && y <= 9) {
+                      handleSquareClick(x, y);
+                    }
+                  }}
+                >
+                  {/* Horizontal Lines */}
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <div key={`h-${i}`} className="absolute left-0 right-0 h-[2px] bg-black/60" style={{ top: `${(i / 9) * 100}%` }} />
+                  ))}
+                  {/* Vertical Lines */}
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <div key={`v-${i}`} className="absolute top-0 bottom-0 w-[2px] bg-black/60" style={{ left: `${(i / 8) * 100}%` }} />
+                  ))}
 
-                {/* River Area */}
-                <div className="absolute top-[44.44%] bottom-[44.44%] left-8 right-8 bg-[#d2b48c] z-0 flex justify-between items-center px-12 italic text-2xl font-serif text-black/40 pointer-events-none">
-                  <span>楚 河</span>
-                  <span>漢 界</span>
-                </div>
+                  {/* River Area */}
+                  <div className="absolute top-[44.44%] bottom-[44.44%] left-0 right-0 bg-[#d2b48c] z-0 flex justify-between items-center px-8 sm:px-12 italic text-xl sm:text-2xl font-serif text-black/40 pointer-events-none">
+                    <span>楚 河</span>
+                    <span>漢 界</span>
+                  </div>
 
-                {/* Palaces (X marks) */}
-                <svg className="absolute inset-8 w-[calc(100%-64px)] h-[calc(100%-64px)] pointer-events-none z-0" viewBox="0 0 8 9">
-                  <line x1="3" y1="0" x2="5" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                  <line x1="5" y1="0" x2="3" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                  <line x1="3" y1="7" x2="5" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                  <line x1="5" y1="7" x2="3" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
-                </svg>
+                  {/* Palaces (X marks) */}
+                  <svg className="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 8 9">
+                    <line x1="3" y1="0" x2="5" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                    <line x1="5" y1="0" x2="3" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                    <line x1="3" y1="7" x2="5" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                    <line x1="5" y1="7" x2="3" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                  </svg>
 
-                {/* Valid Move Highlights */}
-                {selectedPiece && Array.from({ length: 90 }).map((_, idx) => {
-                  const x = idx % 9;
-                  const y = Math.floor(idx / 9);
-                  if (engine.isValidMove(selectedPiece, x, y)) {
-                    return (
-                      <div
-                        key={`dest-${x}-${y}`}
-                        className="absolute w-4 h-4 bg-accent-gold/40 rounded-full -translate-x-1/2 -translate-y-1/2"
-                        style={{ left: `${(x / 8) * 100}%`, top: `${((9 - y) / 9) * 100}%`, marginLeft: '32px', marginTop: '32px' }}
-                      />
-                    );
-                  }
-                  return null;
-                })}
+                  {/* Valid Move Highlights */}
+                  {selectedPiece && Array.from({ length: 90 }).map((_, idx) => {
+                    const x = idx % 9;
+                    const y = Math.floor(idx / 9);
+                    if (engine.isValidMove(selectedPiece, x, y)) {
+                      return (
+                        <div
+                          key={`dest-${x}-${y}`}
+                          className="absolute w-4 h-4 bg-accent-gold/40 rounded-full -translate-x-1/2 -translate-y-1/2 z-10"
+                          style={{ left: `${(x / 8) * 100}%`, top: `${((9 - y) / 9) * 100}%` }}
+                        />
+                      );
+                    }
+                    return null;
+                  })}
 
-                {/* Pieces */}
-                <div className="absolute inset-8 w-[calc(100%-64px)] h-[calc(100%-64px)]">
-                  {board.map(renderPiece)}
+                  {/* Pieces */}
+                  <div className="absolute inset-0 w-full h-full pointer-events-none">
+                    {board.map(renderPiece)}
+                  </div>
                 </div>
               </div>
             </div>

@@ -120,6 +120,25 @@ export class ChessEngine {
         return false;
     }
 
+    isKingInCheck(color: Color): boolean {
+        const king = this.findKing(color);
+        if (!king) return false;
+
+        const opponentColor = color === 'red' ? 'black' : 'red';
+        const opponentPieces = this.pieces.filter(p => p.color === opponentColor);
+
+        for (const p of opponentPieces) {
+            if (this.isValidMove(p, king.position.x, king.position.y)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    findKing(color: Color): Piece | undefined {
+        return this.pieces.find(p => p.type === 'king' && p.color === color);
+    }
+
     countPiecesInBetween(x1: number, y1: number, x2: number, y2: number): number {
         let count = 0;
         if (x1 === x2) {

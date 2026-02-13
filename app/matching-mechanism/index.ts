@@ -62,8 +62,8 @@ const useMatchmaking = ({ onMatchFound }: MatchmakingProps) => {
           const roomId = roomData.id;
 
           // 2. Fetch opponent name
-          const { data: profile } = await supabase.from('profiles').select('username').eq('id', opponentId).single();
-          const opponentName = profile?.username || '神秘棋手';
+          const { data: profile } = await supabase.from('profiles').select('username').eq('id', opponentId).maybeSingle();
+          const opponentName = profile?.username || '名士';
 
           // 3. Notify the waiting Follower via Broadcast
           console.log('[Matchmaking] Room created. Broadcasting match_found...');
@@ -82,10 +82,10 @@ const useMatchmaking = ({ onMatchFound }: MatchmakingProps) => {
         const { matchId, players } = payload;
         // If I am the player at the first position, I am the Follower
         if (players[0] === userId) {
-          console.log('[Matchmaking] Received match_found broadcast. Joining match:', matchId);
+          console.log('[Matchmaking] Follower received match_found broadcast. Opponent joining...');
           const opponentId = players[1];
-          const { data: profile } = await supabase.from('profiles').select('username').eq('id', opponentId).single();
-          const opponentName = profile?.username || '神秘棋手';
+          const { data: profile } = await supabase.from('profiles').select('username').eq('id', opponentId).maybeSingle();
+          const opponentName = profile?.username || '名士';
 
           onMatchFound(matchId, opponentId, opponentName, 'red');
           setWaiting(false);
