@@ -36,8 +36,9 @@ const useMatchmaking = ({ onMatchFound }: MatchmakingProps) => {
     lobby
       .on('presence', { event: 'sync' }, async () => {
         const state = lobby.presenceState();
-        const users = Object.keys(state).sort();
-        console.log('[Matchmaking] Presence Sync. Online users:', users);
+        // Filter out any invalid IDs (ensure they are UUIDs or at least not "anonymous")
+        const users = Object.keys(state).filter(id => id.length > 20).sort();
+        console.log('[Matchmaking] Presence Sync. Valid online users:', users);
 
         // Deterministic Lead-Follower logic
         // If I am the second player in the sorted list, I am the Initiator
@@ -45,20 +46,20 @@ const useMatchmaking = ({ onMatchFound }: MatchmakingProps) => {
           const opponentId = users[0];
           console.log('[Matchmaking] Acting as Initiator. Opponent:', opponentId);
 
-          const roomId = `room_${opponentId}_${userId}_${Date.now()}`;
-
           // 1. Create room record (Database contract)
-          const { error: insertError } = await supabase.from('rooms').insert({
-            id: roomId,
+          // Let Supabase generate the UUID for the room to avoid "invalid input" errors
+          const { data: roomData, error: insertError } = await supabase.from('rooms').insert({
             player_red: opponentId,
             player_black: userId,
             status: 'playing'
-          });
+          }).select().single();
 
           if (insertError) {
             console.error('[Matchmaking] Failed to create room in DB:', insertError.message);
             return;
           }
+
+          const roomId = roomData.id;
 
           // 2. Fetch opponent name
           const { data: profile } = await supabase.from('profiles').select('username').eq('id', opponentId).single();

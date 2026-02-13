@@ -262,11 +262,11 @@ const BattleInterface: React.FC = () => {
 
             <div className="flex justify-center gap-4">
               <button
-                onClick={() => enterQueue(user?.id || 'anonymous')}
-                disabled={waiting}
+                onClick={() => user ? enterQueue(user.id) : null}
+                disabled={waiting || !user}
                 className="btn-primary"
               >
-                {waiting ? '继续寻找...' : '开始匹配'}
+                {!user ? '请先登录' : (waiting ? '继续寻找...' : '开始匹配')}
               </button>
               {waiting && (
                 <button
