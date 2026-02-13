@@ -70,15 +70,15 @@ const BattleInterface: React.FC = () => {
     return () => { channel.unsubscribe(); };
   }, [matchId, engine]);
 
-  const { waiting, enterQueue, leaveQueue } = useMatchmaking({
-    onMatchFound: (id, opponentId, role) => {
+  const { waiting, duration, enterQueue, leaveQueue } = useMatchmaking({
+    onMatchFound: (id, opponentId, opponentName, role) => {
       setMatchId(id);
       setMatched(true);
       setGameStatus('playing');
       setMyRole(role);
       setPlayers({
-        red: { id: role === 'red' ? user?.id || 'me' : opponentId, name: role === 'red' ? '你 (红方)' : '对手 (红方)' },
-        black: { id: role === 'black' ? user?.id || 'me' : opponentId, name: role === 'black' ? '你 (黑方)' : '对手 (黑方)' },
+        red: { id: role === 'red' ? user?.id || 'me' : opponentId, name: role === 'red' ? '你 (红方)' : `${opponentName} (红方)` },
+        black: { id: role === 'black' ? user?.id || 'me' : opponentId, name: role === 'black' ? '你 (黑方)' : `${opponentName} (黑方)` },
       });
     },
   });
@@ -193,33 +193,27 @@ const BattleInterface: React.FC = () => {
     }
   };
 
-  const renderSquare = (x: number, y: number) => {
-    const piece = board.find(p => p.position.x === x && p.position.y === y);
-    const isSelected = selectedPiece?.position.x === x && selectedPiece?.position.y === y;
+  const renderPiece = (piece: Piece) => {
+    const isSelected = selectedPiece?.id === piece.id;
+    // Map engine coordinates (0-8, 0-9) to board percentage
+    const xPos = (piece.position.x / 8) * 100;
+    const yPos = ((9 - piece.position.y) / 9) * 100;
 
     return (
       <div
-        key={`${x}-${y}`}
-        onClick={() => handleSquareClick(x, y)}
-        className={`relative w-full h-full flex items-center justify-center cursor-pointer border-[0.5px] border-accent-gold/20
-          ${isSelected ? 'bg-yellow-500/30' : 'hover:bg-white/5'}`}
+        key={piece.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleSquareClick(piece.position.x, piece.position.y);
+        }}
+        className={`absolute z-10 w-[10%] h-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 flex items-center justify-center text-xl font-bold shadow-lg transition-all duration-300 cursor-pointer
+          ${piece.color === 'red'
+            ? 'border-red-700 bg-red-100 text-red-700'
+            : 'border-slate-900 bg-slate-100 text-slate-900'}
+          ${isSelected ? 'scale-125 ring-4 ring-accent-gold z-20 shadow-accent-gold/50' : 'hover:scale-110'}`}
+        style={{ left: `${xPos}%`, top: `${yPos}%` }}
       >
-        {/* Board Lines */}
-        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-          <div className="w-full h-[1px] bg-accent-gold/20"></div>
-          <div className="h-full w-[1px] bg-accent-gold/20"></div>
-        </div>
-
-        {piece && (
-          <div
-            className={`relative z-10 w-4/5 h-4/5 rounded-full border-2 flex items-center justify-center text-xl font-bold shadow-lg transition-transform duration-200 hover:scale-110
-              ${piece.color === 'red'
-                ? 'border-red-700 bg-red-100 text-red-700'
-                : 'border-slate-900 bg-slate-100 text-slate-900'}`}
-          >
-            {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
-          </div>
-        )}
+        {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
       </div>
     );
   };
@@ -248,16 +242,29 @@ const BattleInterface: React.FC = () => {
         )}
 
         {!matched ? (
-          <div className="glass-panel p-12 text-center animate-in fade-in zoom-in duration-500">
+          <div className="glass-panel p-12 text-center animate-in fade-in zoom-in duration-500 max-w-lg mx-auto">
             <h1 className="traditional-text text-5xl text-accent-gold mb-8">开始对战</h1>
-            <p className="mb-8 text-foreground/70">进入匹配队列，寻找志同道合的棋友。</p>
+            <p className="mb-4 text-foreground/70">进入匹配队列，寻找志同道合的棋友。</p>
+
+            {waiting && (
+              <div className="mb-8 p-4 bg-white/5 rounded-lg border border-white/10">
+                <p className="text-accent-gold font-bold text-2xl mb-1">{duration}s</p>
+                <p className="text-sm text-foreground/50">正在匹配在线玩家...</p>
+                <div className="mt-4 flex justify-center gap-1">
+                  <span className="w-2 h-2 bg-accent-gold rounded-full animate-bounce [animation-delay:-0.3s]"></span>
+                  <span className="w-2 h-2 bg-accent-gold rounded-full animate-bounce [animation-delay:-0.15s]"></span>
+                  <span className="w-2 h-2 bg-accent-gold rounded-full animate-bounce"></span>
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-center gap-4">
               <button
                 onClick={() => enterQueue(user?.id || 'anonymous')}
                 disabled={waiting}
                 className="btn-primary"
               >
-                {waiting ? '正在寻找对手...' : '开始匹配'}
+                {waiting ? '继续寻找...' : '开始匹配'}
               </button>
               {waiting && (
                 <button
@@ -317,26 +324,63 @@ const BattleInterface: React.FC = () => {
             {/* Chess Board - Middle/Right */}
             <div className="lg:col-span-2 flex flex-col items-center">
               <div
-                className="bg-[#d2b48c] border-8 border-[#8b4513] rounded shadow-2xl overflow-hidden"
+                className="relative bg-[#d2b48c] border-[12px] border-[#8b4513] rounded shadow-2xl p-8 select-none"
                 style={{
-                  width: 'min(90vw, 500px)',
+                  width: 'min(90vw, 550px)',
                   aspectRatio: '9 / 10',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(9, 11.11%)',
-                  gridTemplateRows: 'repeat(10, 10%)',
+                }}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = Math.round(((e.clientX - rect.left - 32) / (rect.width - 64)) * 8);
+                  const y = Math.round(9 - ((e.clientY - rect.top - 32) / (rect.height - 64)) * 9);
+                  if (x >= 0 && x <= 8 && y >= 0 && y <= 9) {
+                    handleSquareClick(x, y);
+                  }
                 }}
               >
-                {Array.from({ length: 90 }).map((_, idx) => {
-                  const x = idx % 9;
-                  const y = 9 - Math.floor(idx / 9); // y=0 is bottom
-                  return renderSquare(x, y);
-                })}
-              </div>
+                {/* Horizontal Lines */}
+                {Array.from({ length: 10 }).map((_, i) => (
+                  <div key={`h-${i}`} className="absolute left-8 right-8 h-[2px] bg-black/60" style={{ top: `${(i / 9) * 100}%`, marginTop: '32px', width: 'calc(100% - 64px)' }} />
+                ))}
+                {/* Vertical Lines */}
+                {Array.from({ length: 9 }).map((_, i) => (
+                  <div key={`v-${i}`} className="absolute top-8 bottom-8 w-[2px] bg-black/60" style={{ left: `${(i / 8) * 100}%`, marginLeft: '32px', height: 'calc(100% - 64px)' }} />
+                ))}
 
-              {/* River Text */}
-              <div className="absolute top-1/2 left-0 right-0 pointer-events-none flex justify-center gap-20 traditional-text text-3xl text-black/20 select-none">
-                <span>楚 河</span>
-                <span>漢 界</span>
+                {/* River Area */}
+                <div className="absolute top-[44.44%] bottom-[44.44%] left-8 right-8 bg-[#d2b48c] z-0 flex justify-between items-center px-12 italic text-2xl font-serif text-black/40 pointer-events-none">
+                  <span>楚 河</span>
+                  <span>漢 界</span>
+                </div>
+
+                {/* Palaces (X marks) */}
+                <svg className="absolute inset-8 w-[calc(100%-64px)] h-[calc(100%-64px)] pointer-events-none z-0" viewBox="0 0 8 9">
+                  <line x1="3" y1="0" x2="5" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                  <line x1="5" y1="0" x2="3" y2="2" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                  <line x1="3" y1="7" x2="5" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                  <line x1="5" y1="7" x2="3" y2="9" stroke="rgba(0,0,0,0.6)" strokeWidth="0.05" />
+                </svg>
+
+                {/* Valid Move Highlights */}
+                {selectedPiece && Array.from({ length: 90 }).map((_, idx) => {
+                  const x = idx % 9;
+                  const y = Math.floor(idx / 9);
+                  if (engine.isValidMove(selectedPiece, x, y)) {
+                    return (
+                      <div
+                        key={`dest-${x}-${y}`}
+                        className="absolute w-4 h-4 bg-accent-gold/40 rounded-full -translate-x-1/2 -translate-y-1/2"
+                        style={{ left: `${(x / 8) * 100}%`, top: `${((9 - y) / 9) * 100}%`, marginLeft: '32px', marginTop: '32px' }}
+                      />
+                    );
+                  }
+                  return null;
+                })}
+
+                {/* Pieces */}
+                <div className="absolute inset-8 w-[calc(100%-64px)] h-[calc(100%-64px)]">
+                  {board.map(renderPiece)}
+                </div>
               </div>
             </div>
           </div>

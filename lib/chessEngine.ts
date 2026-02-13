@@ -2,6 +2,7 @@ export type Color = 'red' | 'black';
 export type PieceType = 'rook' | 'knight' | 'elephant' | 'advisor' | 'king' | 'cannon' | 'soldier';
 
 export interface Piece {
+    id: string;
     type: PieceType;
     color: Color;
     position: { x: number; y: number }; // 0-8 for x, 0-9 for y
@@ -19,33 +20,32 @@ export class ChessEngine {
     getInitialBoard(): Piece[] {
         const pieces: Piece[] = [];
         // Red pieces (bottom)
-        const redY = [0, 1, 2, 3];
-        pieces.push({ type: 'rook', color: 'red', position: { x: 0, y: 0 } });
-        pieces.push({ type: 'knight', color: 'red', position: { x: 1, y: 0 } });
-        pieces.push({ type: 'elephant', color: 'red', position: { x: 2, y: 0 } });
-        pieces.push({ type: 'advisor', color: 'red', position: { x: 3, y: 0 } });
-        pieces.push({ type: 'king', color: 'red', position: { x: 4, y: 0 } });
-        pieces.push({ type: 'advisor', color: 'red', position: { x: 5, y: 0 } });
-        pieces.push({ type: 'elephant', color: 'red', position: { x: 6, y: 0 } });
-        pieces.push({ type: 'knight', color: 'red', position: { x: 7, y: 0 } });
-        pieces.push({ type: 'rook', color: 'red', position: { x: 8, y: 0 } });
-        pieces.push({ type: 'cannon', color: 'red', position: { x: 1, y: 2 } });
-        pieces.push({ type: 'cannon', color: 'red', position: { x: 7, y: 2 } });
-        for (let i = 0; i < 9; i += 2) pieces.push({ type: 'soldier', color: 'red', position: { x: i, y: 3 } });
+        const redCoords: [PieceType, number][] = [
+            ['rook', 0], ['knight', 1], ['elephant', 2], ['advisor', 3],
+            ['king', 4], ['advisor', 5], ['elephant', 6], ['knight', 7], ['rook', 8]
+        ];
+        redCoords.forEach(([type, x], i) => {
+            pieces.push({ id: `red_${type}_${i}`, type, color: 'red', position: { x, y: 0 } });
+        });
+        pieces.push({ id: 'red_cannon_1', type: 'cannon', color: 'red', position: { x: 1, y: 2 } });
+        pieces.push({ id: 'red_cannon_2', type: 'cannon', color: 'red', position: { x: 7, y: 2 } });
+        [0, 2, 4, 6, 8].forEach((x, i) => {
+            pieces.push({ id: `red_soldier_${i}`, type: 'soldier', color: 'red', position: { x, y: 3 } });
+        });
 
         // Black pieces (top)
-        pieces.push({ type: 'rook', color: 'black', position: { x: 0, y: 9 } });
-        pieces.push({ type: 'knight', color: 'black', position: { x: 1, y: 9 } });
-        pieces.push({ type: 'elephant', color: 'black', position: { x: 2, y: 9 } });
-        pieces.push({ type: 'advisor', color: 'black', position: { x: 3, y: 9 } });
-        pieces.push({ type: 'king', color: 'black', position: { x: 4, y: 9 } });
-        pieces.push({ type: 'advisor', color: 'black', position: { x: 5, y: 9 } });
-        pieces.push({ type: 'elephant', color: 'black', position: { x: 6, y: 9 } });
-        pieces.push({ type: 'knight', color: 'black', position: { x: 7, y: 9 } });
-        pieces.push({ type: 'rook', color: 'black', position: { x: 8, y: 9 } });
-        pieces.push({ type: 'cannon', color: 'black', position: { x: 1, y: 7 } });
-        pieces.push({ type: 'cannon', color: 'black', position: { x: 7, y: 7 } });
-        for (let i = 0; i < 9; i += 2) pieces.push({ type: 'soldier', color: 'black', position: { x: i, y: 6 } });
+        const blackCoords: [PieceType, number][] = [
+            ['rook', 0], ['knight', 1], ['elephant', 2], ['advisor', 3],
+            ['king', 4], ['advisor', 5], ['elephant', 6], ['knight', 7], ['rook', 8]
+        ];
+        blackCoords.forEach(([type, x], i) => {
+            pieces.push({ id: `black_${type}_${i}`, type, color: 'black', position: { x, y: 9 } });
+        });
+        pieces.push({ id: 'black_cannon_1', type: 'cannon', color: 'black', position: { x: 1, y: 7 } });
+        pieces.push({ id: 'black_cannon_2', type: 'cannon', color: 'black', position: { x: 7, y: 7 } });
+        [0, 2, 4, 6, 8].forEach((x, i) => {
+            pieces.push({ id: `black_soldier_${i}`, type: 'soldier', color: 'black', position: { x, y: 6 } });
+        });
 
         return pieces;
     }
