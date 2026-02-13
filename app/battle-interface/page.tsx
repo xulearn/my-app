@@ -70,17 +70,19 @@ const BattleInterface: React.FC = () => {
     return () => { channel.unsubscribe(); };
   }, [matchId, engine]);
 
+  const onMatchFound = React.useCallback((id: string, opponentId: string, opponentName: string, role: 'red' | 'black') => {
+    setMatchId(id);
+    setMatched(true);
+    setGameStatus('playing');
+    setMyRole(role);
+    setPlayers({
+      red: { id: role === 'red' ? user?.id || 'me' : opponentId, name: role === 'red' ? '你 (红方)' : `${opponentName} (红方)` },
+      black: { id: role === 'black' ? user?.id || 'me' : opponentId, name: role === 'black' ? '你 (黑方)' : `${opponentName} (黑方)` },
+    });
+  }, [user]);
+
   const { waiting, duration, enterQueue, leaveQueue } = useMatchmaking({
-    onMatchFound: (id, opponentId, opponentName, role) => {
-      setMatchId(id);
-      setMatched(true);
-      setGameStatus('playing');
-      setMyRole(role);
-      setPlayers({
-        red: { id: role === 'red' ? user?.id || 'me' : opponentId, name: role === 'red' ? '你 (红方)' : `${opponentName} (红方)` },
-        black: { id: role === 'black' ? user?.id || 'me' : opponentId, name: role === 'black' ? '你 (黑方)' : `${opponentName} (黑方)` },
-      });
-    },
+    onMatchFound,
   });
 
   const [resultModal, setResultModal] = useState<{ winner: string | null, type: string } | null>(null);
