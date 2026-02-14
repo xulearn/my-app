@@ -40,6 +40,7 @@ const BattleInterface: React.FC = () => {
   const [matchId, setMatchId] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isCheck, setIsCheck] = useState(false);
+  const [validMoves, setValidMoves] = useState<{ x: number, y: number }[]>([]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => setUser(user));
@@ -239,6 +240,7 @@ const BattleInterface: React.FC = () => {
         setBoard([...engine.pieces]);
         setTurn(engine.turn);
         setSelectedPiece(null);
+        setValidMoves([]); // Clear valid moves
 
         // Broadcast move to opponent
         supabase.channel(`match_${matchId}`).send({
@@ -268,15 +270,32 @@ const BattleInterface: React.FC = () => {
         const pieceAt = engine.getPieceAt(x, y);
         if (pieceAt && pieceAt.color === turn) {
           setSelectedPiece(pieceAt);
+          // Pre-calculate valid moves for performance
+          const moves: { x: number, y: number }[] = [];
+          for (let i = 0; i < 90; i++) {
+            const ex = i % 9;
+            const ey = Math.floor(i / 9);
+            if (engine.isValidMove(pieceAt, ex, ey)) moves.push({ x: ex, y: ey });
+          }
+          setValidMoves(moves);
         } else {
           showToast(rejectionReason, 'error');
           setSelectedPiece(null);
+          setValidMoves([]);
         }
       }
     } else {
       const piece = engine.getPieceAt(x, y);
       if (piece && piece.color === turn) {
         setSelectedPiece(piece);
+        // Pre-calculate valid moves for performance
+        const moves: { x: number, y: number }[] = [];
+        for (let i = 0; i < 90; i++) {
+          const ex = i % 9;
+          const ey = Math.floor(i / 9);
+          if (engine.isValidMove(piece, ex, ey)) moves.push({ x: ex, y: ey });
+        }
+        setValidMoves(moves);
       }
     }
   };
@@ -535,28 +554,75 @@ const BattleInterface: React.FC = () => {
                     <line x1="5" y1="7" x2="3" y2="9" stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8" />
                   </svg>
 
-                  {/* Valid Move Highlights */}
-                  {selectedPiece && Array.from({ length: 90 }).map((_, idx) => {
-                    const ex = idx % 9;
-                    const ey = Math.floor(idx / 9);
-                    if (engine.isValidMove(selectedPiece, ex, ey)) {
-                      const sx = getX(ex);
-                      const sy = getY(ey);
-                      return (
-                        <div
-                          key={`dest-${ex}-${ey}`}
-                          className="absolute w-5 h-5 bg-white/40 rounded-full -translate-x-1/2 -translate-y-1/2 z-10 animate-pulse border-2 border-white/60"
-                          style={{ left: `${(sx / 8) * 100}%`, top: `${(sy / 9) * 100}%` }}
-                        />
-                      );
-                    }
-                    return null;
+                  {/* Valid Move Highlights - Optimized */}
+                  {selectedPiece && validMoves.map(({ x: ex, y: ey }) => {
+                    const sx = getX(ex);
+                    const sy = getY(ey);
+                    return (
+                      <div
+                        key={`dest-${ex}-${ey}`}
+                        onClick={() => handleSquareClick(sx, sy)}
+                        className="absolute w-6 h-6 bg-white/30 rounded-full -translate-x-1/2 -translate-y-1/2 z-[5] animate-pulse border-2 border-white/40 cursor-pointer hover:bg-white/50 transition-colors"
+                        style={{ left: `${(sx / 8) * 100}%`, top: `${(sy / 9) * 100}%` }}
+                      />
+                    );
                   })}
 
                   {/* Pieces */}
                   <div className="absolute inset-0 w-full h-full pointer-events-none">
                     {board.map(renderPiece)}
                   </div>
+
+                  {/* Capture Effects Layer (Ancient Anime Style) */}
+                  {captures.map(cap => {
+                    const sx = getX(cap.x);
+                    const sy = getY(cap.y);
+                    const effect = captureEffects[cap.type];
+                    return (
+                      <div
+                        key={`cap-${cap.id}`}
+                        className="absolute pointer-events-none z-50 flex items-center justify-center -translate-x-1/2 -translate-y-1/2"
+                        style={{
+                          left: `${(sx / 8) * 100}%`,
+                          top: `${(sy / 9) * 100}%`,
+                          width: '20%',
+                          height: '20%',
+                        }}
+                      >
+                        <div
+                          className={`capture-vfx-${cap.type} relative flex items-center justify-center`}
+                          style={{
+                            '--vfx-color': effect.color,
+                            '--vfx-scale': effect.scale,
+                            '--animation-duration': `${effect.duration}ms`
+                          } as any}
+                        >
+                          {/* Anime Spirit Phantom Icons */}
+                          {cap.type === 'king' && (
+                            <svg viewBox="0 0 100 100" className="w-32 h-32 fill-current">
+                              <path d="M50 5 L85 40 L50 95 L15 40 Z" opacity="0.3" />
+                              <path d="M40 30 L60 30 L50 5 Z" />
+                              <circle cx="50" cy="50" r="12" />
+                              <path d="M30 60 Q50 80 70 60" fill="none" stroke="currentColor" strokeWidth="2" />
+                            </svg>
+                          )}
+                          {(cap.type === 'rook' || cap.type === 'cannon') && (
+                            <svg viewBox="0 0 100 100" className="w-24 h-24 stroke-current fill-none" strokeWidth="3">
+                              <circle cx="50" cy="50" r="35" opacity="0.2" />
+                              <path d="M10 50 L90 50 M50 10 L50 90" strokeDasharray="4 2" />
+                              <path d="M25 25 L75 75 M75 25 L25 75" />
+                            </svg>
+                          )}
+                          {cap.type !== 'king' && cap.type !== 'rook' && cap.type !== 'cannon' && (
+                            <svg viewBox="0 0 100 100" className="w-20 h-20 fill-current opacity-70">
+                              <path d="M50 0 C80 30 100 60 80 90 C60 110 20 110 0 90 C-10 60 20 30 50 0" />
+                              <path d="M50 20 L60 50 L50 80 L40 50 Z" opacity="0.5" />
+                            </svg>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -595,47 +661,45 @@ const BattleInterface: React.FC = () => {
           </div>
         )}
       </div>
-      {/* Global Style for VFX and Layout */}
+      {/* Global Style for VFX, Layout and Outlines */}
       <style jsx global>{`
-        @keyframes golden-burst {
-          0% { transform: scale(0); opacity: 0; box-shadow: 0 0 100px 50px rgba(255, 215, 0, 0); }
-          50% { transform: scale(var(--vfx-scale)); opacity: 1; box-shadow: 0 0 150px 75px rgba(255, 215, 0, 0.8); }
-          100% { transform: scale(calc(var(--vfx-scale) * 1.5)); opacity: 0; filter: blur(20px); }
+        /* Remove blue focus outlines */
+        *:focus { outline: none !important; }
+        * { -webkit-tap-highlight-color: transparent !important; }
+
+        @keyframes anime-soul-rise {
+          0% { transform: translateY(20px) scale(0.5); opacity: 0; filter: blur(10px) brightness(2); }
+          20% { opacity: 1; filter: blur(2px) brightness(1.5); }
+          80% { opacity: 0.8; filter: blur(0px); }
+          100% { transform: translateY(-100px) scale(var(--vfx-scale)); opacity: 0; filter: blur(20px); }
         }
-        @keyframes electric-blue {
-          0% { transform: scale(0.5); opacity: 1; filter: brightness(2); }
-          50% { transform: scale(var(--vfx-scale)); filter: brightness(3) drop-shadow(0 0 20px #00d2ff); }
-          100% { transform: scale(calc(var(--vfx-scale) * 1.2)); opacity: 0; filter: blur(5px); }
+
+        @keyframes anime-spirit-burst {
+          0% { transform: scale(0.2) rotate(0); opacity: 0; filter: contrast(2); }
+          30% { transform: scale(var(--vfx-scale)) rotate(15deg); opacity: 1; }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.5)) rotate(45deg); opacity: 0; filter: hue-rotate(90deg) blur(10px); }
         }
-        @keyframes ink-splash {
-          0% { transform: scale(0.2); opacity: 0.8; }
-          100% { transform: scale(var(--vfx-scale)); opacity: 0; filter: blur(8px); }
-        }
-        @keyframes smoke-fade {
-          0% { transform: translateY(0) scale(1); opacity: 0.7; }
-          100% { transform: translateY(-80px) scale(var(--vfx-scale)); opacity: 0; filter: blur(12px); }
+
+        @keyframes anime-ink-wash {
+          0% { transform: scale(0.5); opacity: 0; }
+          50% { transform: scale(var(--vfx-scale)); opacity: 0.8; }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.2)); opacity: 0; filter: grayscale(1) blur(5px); }
         }
 
         .capture-vfx-king {
-          width: 20px; height: 20px; border-radius: 50%;
-          background: #fff; box-shadow: 0 0 50px #ffd700;
-          animation: golden-burst var(--animation-duration) ease-out forwards;
+          color: gold;
+          filter: drop-shadow(0 0 20px gold);
+          animation: anime-soul-rise var(--animation-duration) cubic-bezier(0.23, 1, 0.32, 1) forwards;
         }
         .capture-vfx-rook, .capture-vfx-cannon {
-          width: 30px; height: 30px; border: 4px solid var(--vfx-color);
-          animation: electric-blue var(--animation-duration) cubic-bezier(0.17, 0.67, 0.83, 0.67) forwards;
-          background: radial-gradient(circle, var(--vfx-color) 0%, transparent 70%);
+          color: #00d2ff;
+          filter: drop-shadow(0 0 15px #00d2ff);
+          animation: anime-spirit-burst var(--animation-duration) ease-out forwards;
         }
-        .capture-vfx-knight, .capture-vfx-elephant, .capture-vfx-advisor {
-          width: 60px; height: 60px;
-          background: radial-gradient(circle, var(--vfx-color), transparent);
-          animation: ink-splash var(--animation-duration) ease-in forwards;
-          mask-image: radial-gradient(circle, black, transparent 80%);
-        }
-        .capture-vfx-soldier {
-          width: 30px; height: 30px; border-radius: 50%;
-          background: radial-gradient(circle, #fff, #666);
-          animation: smoke-fade var(--animation-duration) ease-out forwards;
+        .capture-vfx-knight, .capture-vfx-elephant, .capture-vfx-advisor, .capture-vfx-soldier {
+          color: var(--vfx-color);
+          filter: drop-shadow(0 0 10px var(--vfx-color));
+          animation: anime-ink-wash var(--animation-duration) ease-in-out forwards;
         }
       `}</style>
     </div>
