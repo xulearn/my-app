@@ -184,6 +184,8 @@ export class ChessEngine {
 
         if (!basicValid) return "无效移动";
 
+        // Relaxed King Safety: Allow moving into check to enable actual King captures (金红爆裂 VFX)
+        /* 
         if (!skipCheckDetection) {
             const nextPieces = currentPieces
                 .filter(p => p.position.x !== toX || p.position.y !== toY)
@@ -194,6 +196,7 @@ export class ChessEngine {
                 return "此走法会导致己方被将军";
             }
         }
+        */
 
         return null;
     }

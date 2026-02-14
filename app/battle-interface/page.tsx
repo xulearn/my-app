@@ -65,6 +65,18 @@ const BattleInterface: React.FC = () => {
   const [resultModal, setResultModal] = useState<{ winner: string | null, type: string } | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null);
   const [incomingDrawOffer, setIncomingDrawOffer] = useState(false);
+  const [captures, setCaptures] = useState<{ x: number, y: number, type: PieceType, color: Color, id: number }[]>([]);
+
+  // Capture Effect Styles
+  const captureEffects: Record<PieceType, { color: string, scale: number, duration: number }> = {
+    king: { color: '#ffd700', scale: 2.5, duration: 1500 }, // GoldenBurst
+    rook: { color: '#00d2ff', scale: 2.0, duration: 1000 }, // ElectricBlue
+    cannon: { color: '#9d50bb', scale: 2.0, duration: 1000 }, // PulsePurple
+    knight: { color: '#2c1a0c', scale: 1.5, duration: 800 }, // InkSplash
+    elephant: { color: '#2c1a0c', scale: 1.5, duration: 800 },
+    advisor: { color: '#2c1a0c', scale: 1.5, duration: 800 },
+    soldier: { color: '#666', scale: 1.2, duration: 600 }, // Smoke
+  };
 
   // Helper to show toasts
   const showToast = (message: string, type: 'error' | 'success' | 'info' = 'info') => {
@@ -142,7 +154,12 @@ const BattleInterface: React.FC = () => {
       .on('broadcast', { event: 'move' }, ({ payload }) => {
         const { from, to } = payload;
         const piece = engine.getPieceAt(from.x, from.y);
+        const targetPiece = engine.getPieceAt(to.x, to.y);
+
         if (piece) {
+          if (targetPiece) {
+            setCaptures(prev => [...prev, { x: to.x, y: to.y, type: targetPiece.type, color: targetPiece.color, id: Date.now() }]);
+          }
           engine.movePiece(piece, to.x, to.y);
           setBoard([...engine.pieces]);
           setTurn(engine.turn);
@@ -198,6 +215,10 @@ const BattleInterface: React.FC = () => {
       const rejectionReason = engine.getMoveRejectionReason(selectedPiece, x, y);
 
       if (!rejectionReason) {
+        const targetPiece = engine.getPieceAt(x, y);
+        if (targetPiece) {
+          setCaptures(prev => [...prev, { x, y, type: targetPiece.type, color: targetPiece.color, id: Date.now() }]);
+        }
         engine.movePiece(selectedPiece, x, y);
         setBoard([...engine.pieces]);
         setTurn(engine.turn);
@@ -266,7 +287,7 @@ const BattleInterface: React.FC = () => {
           animate-in fade-in zoom-in duration-500`}
         style={{ left: `${xPos}%`, top: `${yPos}%` }}
       >
-        <div className="traditional-text text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+        <div className="traditional-text text-3xl sm:text-4xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
           {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
         </div>
       </div>
@@ -389,7 +410,7 @@ const BattleInterface: React.FC = () => {
               <div
                 className="relative bg-[#cda978] border-[8px] border-[#4a2e19] rounded shadow-[0_0_60px_rgba(0,0,0,0.5)] select-none"
                 style={{
-                  width: 'min(90vw, 550px)',
+                  width: 'min(95vw, 850px)',
                   aspectRatio: '8 / 9',
                   padding: '4%',
                   backgroundImage: 'radial-gradient(circle, #e6c596 0%, #cda978 100%)'
@@ -407,6 +428,35 @@ const BattleInterface: React.FC = () => {
                     }
                   }}
                 >
+                  {/* Capture Effects Layer */}
+                  {captures.map(cap => {
+                    const sx = getX(cap.x);
+                    const sy = getY(cap.y);
+                    const effect = captureEffects[cap.type];
+                    return (
+                      <div
+                        key={`cap-${cap.id}`}
+                        className="absolute z-[60] pointer-events-none -translate-x-1/2 -translate-y-1/2"
+                        style={{
+                          left: `${(sx / 8) * 100}%`,
+                          top: `${(sy / 9) * 100}%`,
+                        }}
+                        onAnimationEnd={() => {
+                          setCaptures(prev => prev.filter(c => c.id !== cap.id));
+                        }}
+                      >
+                        <div
+                          className={`capture-vfx-${cap.type}`}
+                          style={{
+                            '--vfx-color': effect.color,
+                            '--vfx-scale': effect.scale,
+                            animationDuration: `${effect.duration}ms`
+                          } as any}
+                        />
+                      </div>
+                    );
+                  })}
+
                   {/* Horizontal Lines */}
                   {Array.from({ length: 10 }).map((_, i) => (
                     <div
@@ -433,9 +483,9 @@ const BattleInterface: React.FC = () => {
                   ))}
 
                   {/* River Area */}
-                  <div className="absolute top-[44.44%] bottom-[44.44%] left-0 right-0 bg-transparent z-0 flex justify-between items-center px-8 sm:px-12 pointer-events-none">
-                    <span className="traditional-text text-3xl sm:text-4xl text-[#2c1a0c]/60">楚 河</span>
-                    <span className="traditional-text text-3xl sm:text-4xl text-[#2c1a0c]/60">漢 界</span>
+                  <div className="absolute top-[44.44%] bottom-[44.44%] left-0 right-0 bg-transparent z-0 flex justify-between items-center px-12 sm:px-24 pointer-events-none">
+                    <span className="traditional-text text-4xl sm:text-6xl text-[#2c1a0c]/60">楚 河</span>
+                    <span className="traditional-text text-4xl sm:text-6xl text-[#2c1a0c]/60">漢 界</span>
                   </div>
 
                   {/* Star Points (Decoration) */}
@@ -524,6 +574,56 @@ const BattleInterface: React.FC = () => {
           </div>
         )}
       </div>
+      {/* Global Style for VFX and Layout */}
+      <style jsx global>{`
+        @keyframes golden-burst {
+          0% { transform: scale(0); opacity: 1; filter: brightness(2); }
+          50% { transform: scale(var(--vfx-scale)); opacity: 1; filter: brightness(1.5) blur(2px); }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.5)); opacity: 0; filter: blur(10px); }
+        }
+        @keyframes electric-blue {
+          0% { transform: scale(0.5) rotate(0); opacity: 1; }
+          25% { transform: scale(1.2) rotate(90deg); filter: hue-rotate(90deg); }
+          100% { transform: scale(var(--vfx-scale)) rotate(180deg); opacity: 0; }
+        }
+        @keyframes pulse-purple {
+          0% { transform: scale(0.8); box-shadow: 0 0 0 0 var(--vfx-color); opacity: 1; }
+          70% { transform: scale(var(--vfx-scale)); box-shadow: 0 0 40px 20px transparent; }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.2)); opacity: 0; }
+        }
+        @keyframes ink-splash {
+          0% { transform: scale(0.5) perspective(100px) rotateX(0); opacity: 0.8; }
+          100% { transform: scale(var(--vfx-scale)) perspective(100px) rotateX(20deg); opacity: 0; filter: blur(5px); }
+        }
+        @keyframes smoke {
+          0% { transform: translateY(0) scale(1); opacity: 0.6; }
+          100% { transform: translateY(-50px) scale(var(--vfx-scale)); opacity: 0; filter: blur(8px); }
+        }
+
+        .capture-vfx-king {
+          width: 60px; height: 60px; border-radius: 50%;
+          background: radial-gradient(circle, #fff, var(--vfx-color));
+          animation: golden-burst var(--animation-duration) ease-out forwards;
+        }
+        .capture-vfx-rook, .capture-vfx-cannon {
+          width: 50px; height: 50px; border: 4px solid var(--vfx-color);
+          animation: electric-blue var(--animation-duration) cubic-bezier(0.17, 0.67, 0.83, 0.67) forwards;
+        }
+        .capture-vfx-cannon {
+          animation-name: pulse-purple;
+        }
+        .capture-vfx-knight, .capture-vfx-elephant, .capture-vfx-advisor {
+          width: 80px; height: 80px;
+          background: var(--vfx-color);
+          mask-image: radial-gradient(circle, black 0%, transparent 70%);
+          animation: ink-splash var(--animation-duration) ease-in forwards;
+        }
+        .capture-vfx-soldier {
+          width: 40px; height: 40px; border-radius: 50%;
+          background: var(--vfx-color);
+          animation: smoke var(--animation-duration) ease-out forwards;
+        }
+      `}</style>
     </div>
   );
 };

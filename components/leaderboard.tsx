@@ -14,26 +14,26 @@ export default function Leaderboard() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        let isMounted = true;
         async function fetchLeaders() {
-            const { data, error } = await supabase
-                .from('profiles')
-                .select('id, username, elo_rating, total_wins')
-                .order('elo_rating', { ascending: false })
-                .limit(10);
+            try {
+                const { data, error } = await supabase
+                    .from('profiles')
+                    .select('id, username, elo_rating, total_wins')
+                    .order('elo_rating', { ascending: false })
+                    .limit(10);
 
-            if (!error && data) {
-                setLeaders(data);
+                if (isMounted) {
+                    if (!error && data) setLeaders(data);
+                    setLoading(false);
+                }
+            } catch (e) {
+                if (isMounted) setLoading(false);
             }
-            setLoading(false);
         }
         fetchLeaders();
+        return () => { isMounted = false; };
     }, []);
-
-    if (loading) return (
-        <div className="w-full flex justify-center py-20">
-            <div className="w-12 h-12 border-4 border-accent-gold border-t-transparent rounded-full animate-spin"></div>
-        </div>
-    );
 
     return (
         <section className="w-full max-w-4xl mx-auto py-20 px-4">
@@ -43,7 +43,16 @@ export default function Leaderboard() {
                 <p className="text-foreground/50 mt-4 uppercase tracking-[0.3em] text-sm">Hall of Fame</p>
             </div>
 
-            <div className="glass-panel overflow-hidden border-accent-gold/20 shadow-[0_0_50px_rgba(212,175,55,0.05)]">
+            <div className="glass-panel overflow-hidden border-accent-gold/20 shadow-[0_0_50px_rgba(212,175,55,0.05)] relative min-h-[400px]">
+                {loading && (
+                    <div className="absolute inset-0 z-20 bg-black/40 backdrop-blur-sm flex items-center justify-center">
+                        <div className="flex flex-col items-center gap-4">
+                            <div className="w-12 h-12 border-4 border-accent-gold border-t-transparent rounded-full animate-spin"></div>
+                            <p className="text-accent-gold/70 text-sm animate-pulse tracking-widest">正在寻访名士...</p>
+                        </div>
+                    </div>
+                )}
+
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="bg-black/40 border-b border-accent-gold/10">
@@ -57,7 +66,8 @@ export default function Leaderboard() {
                         {leaders.map((profile, index) => (
                             <tr
                                 key={profile.id}
-                                className="hover:bg-accent-gold/5 transition-colors group cursor-default"
+                                className="hover:bg-accent-gold/5 transition-colors group cursor-default animate-in fade-in slide-in-from-left duration-500 fill-mode-both"
+                                style={{ animationDelay: `${index * 50}ms` }}
                             >
                                 <td className="px-6 py-5">
                                     <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm
@@ -81,7 +91,7 @@ export default function Leaderboard() {
                                 </td>
                             </tr>
                         ))}
-                        {leaders.length === 0 && (
+                        {!loading && leaders.length === 0 && (
                             <tr>
                                 <td colSpan={4} className="px-6 py-20 text-center text-foreground/30 italic">
                                     虚位以待，首战即刻开启...

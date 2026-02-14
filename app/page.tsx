@@ -1,6 +1,8 @@
+"use client";
 import React from 'react';
+import Link from 'next/link';
 import Navigation from './navigation';
-import Image from 'next/image';
+import NextImage from 'next/image';
 import AuthComponent from '../components/auth-component';
 import Leaderboard from '../components/leaderboard';
 
@@ -11,7 +13,7 @@ export default function Home() {
       <section className="relative w-full min-h-[90vh] flex flex-col items-center justify-center overflow-hidden py-20">
         {/* Hero Background */}
         <div className="absolute inset-0 z-0">
-          <Image
+          <NextImage
             src="/hero-bg.png"
             alt="Chinese Chess Hero"
             fill
@@ -30,11 +32,30 @@ export default function Home() {
             Chinese Chess Online
           </p>
 
-          <div className="w-full flex justify-center mt-4">
+          <div className="w-full flex flex-col items-center gap-6 mt-4">
+            {/* Primary CTA */}
+            <Link
+              href="/battle-interface"
+              className="btn-primary px-12 py-4 text-xl shadow-[0_0_30px_rgba(212,175,55,0.3)] hover:shadow-[0_0_50px_rgba(212,175,55,0.5)] transition-all duration-500 scale-110 hover:scale-125 group relative overflow-hidden"
+            >
+              <span className="relative z-10 flex items-center gap-3">
+                <span className="text-2xl group-hover:rotate-12 transition-transform">⚔️</span>
+                进入对战大厅
+              </span>
+              <div className="absolute inset-0 bg-gradient-to-r from-accent-gold/0 via-white/20 to-accent-gold/0 -translate-x-full group-hover:animate-[shimmer_2s_infinite] pointer-events-none" />
+            </Link>
+
             <AuthComponent />
           </div>
         </div>
       </section>
+
+      {/* CSS for Shimmer effect */}
+      <style jsx global>{`
+        @keyframes shimmer {
+          100% { transform: translateX(100%); }
+        }
+      `}</style>
 
       {/* Leaderboard Section */}
       <div className="w-full bg-black/40 py-20 relative overflow-hidden">
