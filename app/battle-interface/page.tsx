@@ -45,46 +45,7 @@ const BattleInterface: React.FC = () => {
     supabase.auth.getUser().then(({ data: { user } }) => setUser(user));
   }, []);
 
-  useEffect(() => {
-    setBoard([...engine.pieces]);
-    setTurn(engine.turn);
-  }, [engine]);
 
-  // Handle Realtime Move Synchronization
-  useEffect(() => {
-    if (!matchId) return;
-
-    const channel = supabase.channel(`match_${matchId}`);
-
-    channel
-      .on('broadcast', { event: 'move' }, ({ payload }) => {
-        const { from, to } = payload;
-        const piece = engine.getPieceAt(from.x, from.y);
-        if (piece) {
-          engine.movePiece(piece, to.x, to.y);
-          setBoard([...engine.pieces]);
-          setTurn(engine.turn);
-
-          // Check if my king is now in check
-          if (myRole && engine.isKingInCheck(myRole)) {
-            setIsCheck(true);
-            setTimeout(() => setIsCheck(false), 2000);
-          }
-
-          // Check for Victory (King Capture)
-          const redKing = engine.findKing('red');
-          const blackKing = engine.findKing('black');
-          if (!redKing || !blackKing) {
-            const winnerColor = redKing ? 'red' : 'black';
-            const winnerId = players[winnerColor]?.id || null;
-            saveGameResult(winnerId, 'checkmate');
-          }
-        }
-      })
-      .subscribe();
-
-    return () => { channel.unsubscribe(); };
-  }, [matchId, engine]);
 
   const onMatchFound = React.useCallback((id: string, opponentId: string, opponentName: string, role: 'red' | 'black') => {
     setMatchId(id);
@@ -111,13 +72,12 @@ const BattleInterface: React.FC = () => {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const saveGameResult = async (winnerId: string | null, type: string) => {
+  const saveGameResult = React.useCallback(async (winnerId: string | null, type: string) => {
     if (!matchId || gameStatus === 'finished') return;
 
     setGameStatus('finished');
     setResultModal({ winner: winnerId === user?.id ? 'You' : (winnerId ? 'Opponent' : null), type });
 
-    // 1. Record in history
     await supabase.from('game_history').insert({
       match_id: matchId,
       player_red_id: players.red?.id,
@@ -126,26 +86,23 @@ const BattleInterface: React.FC = () => {
       result_type: type,
     });
 
-    // 2. Update room status to finished
     await supabase.from('rooms').update({ status: 'finished' }).eq('id', matchId);
-
     console.log('[Battle] Game result saved. Status set to finished.');
-  };
+  }, [matchId, gameStatus, user?.id, players.red?.id, players.black?.id]);
 
-  const handleResign = () => {
+  const handleResign = React.useCallback(() => {
     if (gameStatus !== 'playing') return;
     const opponentId = myRole === 'red' ? players.black?.id : players.red?.id;
     saveGameResult(opponentId || null, 'resignation');
 
-    // Broadcast to opponent
     supabase.channel(`match_${matchId}`).send({
       type: 'broadcast',
       event: 'game_over',
       payload: { winnerId: opponentId, type: 'resignation' },
     });
-  };
+  }, [gameStatus, myRole, players.black?.id, players.red?.id, matchId, saveGameResult]);
 
-  const handleOfferDraw = () => {
+  const handleOfferDraw = React.useCallback(() => {
     if (gameStatus !== 'playing') return;
     showToast('已向对方发起求和申请...', 'info');
     supabase.channel(`match_${matchId}`).send({
@@ -153,9 +110,9 @@ const BattleInterface: React.FC = () => {
       event: 'offer_draw',
       payload: { from: user?.id },
     });
-  };
+  }, [gameStatus, matchId, user?.id]);
 
-  const respondToDraw = (accept: boolean) => {
+  const respondToDraw = React.useCallback((accept: boolean) => {
     setIncomingDrawOffer(false);
     if (accept) {
       saveGameResult(null, 'draw');
@@ -171,12 +128,38 @@ const BattleInterface: React.FC = () => {
         payload: { accepted: false },
       });
     }
-  };
+  }, [matchId, saveGameResult]);
 
   useEffect(() => {
-    if (!matchId) return;
+    if (!matchId || !user) return;
+
+    // Critical: Initialize board and turn from engine once
+    setBoard([...engine.pieces]);
+    setTurn(engine.turn);
+
     const channel = supabase.channel(`match_${matchId}`);
     channel
+      .on('broadcast', { event: 'move' }, ({ payload }) => {
+        const { from, to } = payload;
+        const piece = engine.getPieceAt(from.x, from.y);
+        if (piece) {
+          engine.movePiece(piece, to.x, to.y);
+          setBoard([...engine.pieces]);
+          setTurn(engine.turn);
+
+          if (myRole && engine.isKingInCheck(myRole)) {
+            setIsCheck(true);
+            setTimeout(() => setIsCheck(false), 2000);
+          }
+
+          const redKing = engine.findKing('red');
+          const blackKing = engine.findKing('black');
+          if (!redKing || !blackKing) {
+            const winnerColor = redKing ? 'red' : 'black';
+            saveGameResult(players[winnerColor]?.id || null, 'checkmate');
+          }
+        }
+      })
       .on('broadcast', { event: 'game_over' }, ({ payload }) => {
         setResultModal({ winner: payload.winnerId === user?.id ? 'You' : (payload.winnerId ? 'Opponent' : null), type: payload.type });
         setGameStatus('finished');
@@ -194,7 +177,7 @@ const BattleInterface: React.FC = () => {
       .subscribe();
 
     return () => { channel.unsubscribe(); };
-  }, [matchId, user, saveGameResult]);
+  }, [matchId, user, engine, myRole, players, saveGameResult]);
 
   // Coordinate Projection for Relative POV
   const getX = (engineX: number) => (myRole === 'black' ? 8 - engineX : engineX);
