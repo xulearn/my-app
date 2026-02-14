@@ -41,6 +41,8 @@ const BattleInterface: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [isCheck, setIsCheck] = useState(false);
   const [validMoves, setValidMoves] = useState<{ x: number, y: number }[]>([]);
+  const [captures, setCaptures] = useState<{ x: number, y: number, type: PieceType, color: Color, id: number }[]>([]);
+  const [isShaking, setIsShaking] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => setUser(user));
@@ -66,30 +68,35 @@ const BattleInterface: React.FC = () => {
   const [resultModal, setResultModal] = useState<{ winner: string | null, type: string } | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null);
   const [incomingDrawOffer, setIncomingDrawOffer] = useState(false);
-  const [captures, setCaptures] = useState<{ x: number, y: number, type: PieceType, color: Color, id: number }[]>([]);
-
   // Capture Effect Styles
   const captureEffects: Record<PieceType, { color: string, scale: number, duration: number }> = {
-    king: { color: '#ffd700', scale: 2.5, duration: 2000 }, // GoldenBurst
-    rook: { color: '#00d2ff', scale: 2.0, duration: 1200 }, // ElectricBlue
-    cannon: { color: '#ff0055', scale: 2.0, duration: 1200 }, // PulsePurple -> Vivid Red/Pink
-    knight: { color: '#4a332d', scale: 1.8, duration: 1000 }, // InkSplash -> Lighter Brown/Wood
-    elephant: { color: '#3d5a80', scale: 1.8, duration: 1000 }, // Elephant -> Deep Water Blue
-    advisor: { color: '#8d99ae', scale: 1.8, duration: 1000 },  // Advisor -> Steel Grey
-    soldier: { color: '#ffffff', scale: 1.5, duration: 800 }, // Smoke -> Bright White
+    king: { color: '#ffd700', scale: 2.8, duration: 2500 }, // Majestic Overlord
+    rook: { color: '#00e5ff', scale: 2.2, duration: 1500 }, // Lightning General
+    cannon: { color: '#ff1155', scale: 2.2, duration: 1500 },
+    knight: { color: '#4a332d', scale: 2.0, duration: 1200 },
+    elephant: { color: '#3d5a80', scale: 2.0, duration: 1200 },
+    advisor: { color: '#8d99ae', scale: 2.0, duration: 1200 },
+    soldier: { color: '#ffffff', scale: 1.8, duration: 1000 },
   };
 
-  // VFX Cleanup logic
+  // Selection Failsafe: Reset selection when turn changes
+  useEffect(() => {
+    setSelectedPiece(null);
+    setValidMoves([]);
+  }, [turn]);
+
+  // Robust Independent Capture Cleanup
   useEffect(() => {
     if (captures.length > 0) {
-      const lastCapture = captures[captures.length - 1];
-      const effect = captureEffects[lastCapture.type];
-      const timer = setTimeout(() => {
-        setCaptures(prev => prev.filter(c => c.id !== lastCapture.id));
-      }, effect.duration + 500); // 500ms buffer
-      return () => clearTimeout(timer);
+      const timers = captures.map(cap => {
+        const effect = captureEffects[cap.type];
+        return setTimeout(() => {
+          setCaptures(prev => prev.filter(c => c.id !== cap.id));
+        }, effect.duration + 200);
+      });
+      return () => timers.forEach(clearTimeout);
     }
-  }, [captures]);
+  }, [captures.length]); // Only re-run when length changes
 
   // Helper to show toasts
   const showToast = (message: string, type: 'error' | 'success' | 'info' = 'info') => {
@@ -235,6 +242,8 @@ const BattleInterface: React.FC = () => {
         const targetPiece = engine.getPieceAt(x, y);
         if (targetPiece) {
           setCaptures(prev => [...prev, { x, y, type: targetPiece.type, color: targetPiece.color, id: Date.now() }]);
+          setIsShaking(true);
+          setTimeout(() => setIsShaking(false), 500);
         }
 
         // Immutably move piece and reset state
@@ -337,7 +346,7 @@ const BattleInterface: React.FC = () => {
 
   return (
     <div className="h-screen flex flex-col items-center justify-center p-2 sm:p-4 bg-background text-foreground overflow-hidden">
-      <div className="max-w-6xl w-full h-full flex flex-col items-center justify-center">
+      <div className={`max-w-6xl w-full h-full flex flex-col items-center justify-center ${isShaking ? 'shake-board' : ''}`}>
         {/* Result Modal */}
         {resultModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4">
@@ -576,7 +585,7 @@ const BattleInterface: React.FC = () => {
                     {board.map(renderPiece)}
                   </div>
 
-                  {/* Capture Effects Layer (Ancient Anime Style) */}
+                  {/* Capture Effects Layer (Spirit Overlord Style) */}
                   {captures.map(cap => {
                     const sx = getX(cap.x);
                     const sy = getY(cap.y);
@@ -588,8 +597,8 @@ const BattleInterface: React.FC = () => {
                         style={{
                           left: `${(sx / 8) * 100}%`,
                           top: `${(sy / 9) * 100}%`,
-                          width: '20%',
-                          height: '20%',
+                          width: '25%',
+                          height: '25%',
                         }}
                       >
                         <div
@@ -598,40 +607,51 @@ const BattleInterface: React.FC = () => {
                             '--vfx-color': effect.color,
                             '--vfx-scale': effect.scale,
                             '--animation-duration': `${effect.duration}ms`,
-                            filter: 'url(#spirit-filter)'
                           } as any}
                         >
-                          {/* Anime Spirit Phantom Icons */}
-                          {cap.type === 'king' && (
-                            <svg viewBox="0 0 100 100" className="w-40 h-40 fill-current opacity-80">
-                              <defs>
-                                <filter id="spirit-filter" x="-20%" y="-20%" width="140%" height="140%">
-                                  <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="3" seed="5">
-                                    <animate attributeName="seed" from="1" to="100" dur="2s" repeatCount="indefinite" />
-                                  </feTurbulence>
-                                  <feDisplacementMap in="SourceGraphic" scale="10" />
-                                  <feGaussianBlur stdDeviation="1" />
-                                </filter>
-                              </defs>
-                              <path d="M50 5 L90 40 L70 95 L30 95 L10 40 Z" filter="url(#spirit-filter)" />
-                              <path d="M40 20 L60 20 L55 5 L45 5 Z" />
-                              <circle cx="50" cy="50" r="15" />
-                            </svg>
-                          )}
-                          {(cap.type === 'rook' || cap.type === 'cannon') && (
-                            <svg viewBox="0 0 100 100" className="w-32 h-32 stroke-current fill-none" strokeWidth="4">
-                              <path d="M20 10 L80 10 L90 90 L10 90 Z" opacity="0.4" />
-                              <path d="M10 50 L90 50 M50 10 L50 90" strokeDasharray="5 3" />
-                              <circle cx="50" cy="50" r="25" />
-                              <animate attributeName="stroke-dashoffset" from="0" to="20" dur="0.5s" repeatCount="indefinite" />
-                            </svg>
-                          )}
-                          {cap.type !== 'king' && cap.type !== 'rook' && cap.type !== 'cannon' && (
-                            <svg viewBox="0 0 100 100" className="w-24 h-24 fill-current opacity-60">
-                              <path d="M50 0 C90 40 100 80 70 100 C40 120 10 100 0 70 C0 40 20 20 50 0" />
-                              <circle cx="50" cy="50" r="20" opacity="0.3" />
-                            </svg>
-                          )}
+                          {/* Premium Spirit Phantoms with Ripples & Sparks */}
+                          <svg viewBox="0 0 100 120" className="w-48 h-56 fill-current pointer-events-none overflow-visible">
+                            <defs>
+                              <filter id={`spirit-ripple-${cap.id}`} x="-50%" y="-50%" width="200%" height="200%">
+                                <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="4" seed={cap.id % 100}>
+                                  <animate attributeName="baseFrequency" values="0.04;0.08;0.04" dur="2s" repeatCount="indefinite" />
+                                </feTurbulence>
+                                <feDisplacementMap in="SourceGraphic" scale="15" />
+                                <feGaussianBlur stdDeviation="1.5" />
+                              </filter>
+                            </defs>
+
+                            {/* Layered Spirit Shapes with Filter */}
+                            <g style={{ filter: `url(#spirit-ripple-${cap.id})` }}>
+                              {cap.type === 'king' ? (
+                                <>
+                                  <path d="M50 10 L90 50 L75 110 L25 110 L10 50 Z" />
+                                  <path d="M40 30 L60 30 L55 10 L45 10 Z" fill="#fff" opacity="0.6" />
+                                  <circle cx="50" cy="55" r="15" fill="none" stroke="#fff" strokeWidth="2" opacity="0.4" />
+                                </>
+                              ) : (cap.type === 'rook' || cap.type === 'cannon') ? (
+                                <>
+                                  <path d="M30 20 L70 20 L85 110 L15 110 Z" />
+                                  <path d="M10 60 L90 60" stroke="#fff" strokeWidth="4" strokeDasharray="10 5" opacity="0.4" />
+                                </>
+                              ) : (
+                                <path d="M50 20 C80 50 100 80 80 110 C60 130 20 130 0 110 C0 80 20 50 50 20" />
+                              )}
+                            </g>
+
+                            {/* Rising Soul Sparks */}
+                            {[...Array(8)].map((_, i) => (
+                              <circle
+                                key={i}
+                                cx={20 + (i * 12) % 60}
+                                cy={80 + (i * 7) % 40}
+                                r={1 + (i % 3)}
+                                fill={effect.color}
+                                className="soul-spark"
+                                style={{ animationDelay: `${i * 0.15}s` } as any}
+                              />
+                            ))}
+                          </svg>
                         </div>
                       </div>
                     );
@@ -681,34 +701,59 @@ const BattleInterface: React.FC = () => {
         * { -webkit-tap-highlight-color: transparent !important; }
 
         @keyframes anime-soul-rise {
-          0% { transform: translateY(30px) scale(0.4); opacity: 0; filter: blur(20px) contrast(3); }
-          30% { opacity: 1; filter: blur(2px) contrast(1); }
-          100% { transform: translateY(-120px) scale(var(--vfx-scale)); opacity: 0; filter: blur(30px) brightness(3); }
+          0% { transform: translateY(50px) scale(0.3); opacity: 0; filter: blur(30px) brightness(5); }
+          20% { opacity: 1; filter: blur(4px) brightness(2); }
+          100% { transform: translateY(-160px) scale(var(--vfx-scale)); opacity: 0; filter: blur(50px) brightness(4); }
         }
 
         @keyframes anime-spirit-burst {
-          0% { transform: scale(0.1) rotate(0); opacity: 0; filter: saturate(5); }
-          50% { transform: scale(var(--vfx-scale)) rotate(20deg); opacity: 1; }
-          100% { transform: scale(calc(var(--vfx-scale) * 1.3)) rotate(60deg); opacity: 0; filter: blur(15px) hue-rotate(120deg); }
+          0% { transform: scale(0.1) rotate(-10deg); opacity: 0; filter: saturate(8) contrast(2); }
+          40% { transform: scale(var(--vfx-scale)) rotate(10deg); opacity: 1; }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.5)) rotate(30deg); opacity: 0; filter: blur(25px) hue-rotate(180deg); }
+        }
+
+        @keyframes anime-ink-wash {
+          0% { transform: scale(0.5); opacity: 0; }
+          50% { transform: scale(var(--vfx-scale)); opacity: 0.8; }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.2)); opacity: 0; filter: grayscale(1) blur(10px); }
+        }
+
+        @keyframes soul-spark-float {
+          0% { transform: translateY(0) scale(1); opacity: 1; }
+          100% { transform: translateY(-120px) scale(0); opacity: 0; }
+        }
+
+        @keyframes shake {
+          0%, 100% { transform: translate(0, 0); }
+          10%, 30%, 50%, 70%, 90% { transform: translate(-5px, -5px); }
+          20%, 40%, 60%, 80% { transform: translate(5px, 5px); }
+        }
+
+        .shake-board {
+          animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        .soul-spark {
+          animation: soul-spark-float 1.8s ease-out infinite;
         }
 
         .capture-vfx-king {
           color: #ffaa00;
-          filter: drop-shadow(0 0 30px #ffaa00) url(#spirit-filter);
+          filter: drop-shadow(0 0 40px #ffaa00);
           animation: anime-soul-rise var(--animation-duration) cubic-bezier(0.19, 1, 0.22, 1) forwards;
           mix-blend-mode: plus-lighter;
         }
         .capture-vfx-rook, .capture-vfx-cannon {
           color: #00e5ff;
-          filter: drop-shadow(0 0 20px #00e5ff);
+          filter: drop-shadow(0 0 30px #00e5ff);
           animation: anime-spirit-burst var(--animation-duration) cubic-bezier(0.165, 0.84, 0.44, 1) forwards;
           mix-blend-mode: plus-lighter;
         }
         .capture-vfx-knight, .capture-vfx-elephant, .capture-vfx-advisor, .capture-vfx-soldier {
           color: var(--vfx-color);
-          filter: drop-shadow(0 0 10px var(--vfx-color));
-          animation: anime-ink-wash var(--animation-duration) ease-out forwards;
-          opacity: 0.8;
+          filter: drop-shadow(0 0 15px var(--vfx-color));
+          animation: anime-ink-wash var(--animation-duration) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+          opacity: 0.9;
         }
       `}</style>
     </div>
