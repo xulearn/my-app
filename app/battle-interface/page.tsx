@@ -102,49 +102,39 @@ const BattleInterface: React.FC = () => {
   });
 
   const [resultModal, setResultModal] = useState<{ winner: string | null, type: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null);
+  const [incomingDrawOffer, setIncomingDrawOffer] = useState(false);
 
-  // ... (previous useEffects)
+  // Helper to show toasts
+  const showToast = (message: string, type: 'error' | 'success' | 'info' = 'info') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
 
   const saveGameResult = async (winnerId: string | null, type: string) => {
-    if (!matchId || !user) return;
+    if (!matchId || gameStatus === 'finished') return;
 
-    const winnerRole = winnerId === user.id ? myRole : (myRole === 'red' ? 'black' : 'red');
+    setGameStatus('finished');
+    setResultModal({ winner: winnerId === user?.id ? 'You' : (winnerId ? 'Opponent' : null), type });
 
     // 1. Record in history
     await supabase.from('game_history').insert({
       match_id: matchId,
-      player_red_id: myRole === 'red' ? user.id : players.red?.id,
-      player_black_id: myRole === 'black' ? user.id : players.black?.id,
+      player_red_id: players.red?.id,
+      player_black_id: players.black?.id,
       winner_id: winnerId,
       result_type: type,
     });
 
-    // 2. Simple Elo update (Placeholder logic for demo)
-    // In production, this should be a DB function for security
-    const { data: profile } = await supabase.from('profiles').select('elo_rating, total_wins, total_losses').eq('id', user.id).single();
-    if (profile) {
-      const isWinner = winnerId === user.id;
-      const isDraw = winnerId === null;
-      let newElo = profile.elo_rating;
+    // 2. Update room status to finished
+    await supabase.from('rooms').update({ status: 'finished' }).eq('id', matchId);
 
-      if (isWinner) newElo += 25;
-      else if (isDraw) newElo += 5;
-      else newElo -= 20;
-
-      await supabase.from('profiles').update({
-        elo_rating: newElo,
-        total_wins: isWinner ? profile.total_wins + 1 : profile.total_wins,
-        total_losses: !isWinner && !isDraw ? profile.total_losses + 1 : profile.total_losses
-      }).eq('id', user.id);
-    }
-
-    setGameStatus('finished');
-    setResultModal({ winner: winnerId === user.id ? 'You' : (winnerId ? 'Opponent' : null), type });
+    console.log('[Battle] Game result saved. Status set to finished.');
   };
 
   const handleResign = () => {
-    if (!matched || gameStatus !== 'playing') return;
-    const opponentId = players.red?.id === user?.id ? players.black?.id : players.red?.id;
+    if (gameStatus !== 'playing') return;
+    const opponentId = myRole === 'red' ? players.black?.id : players.red?.id;
     saveGameResult(opponentId || null, 'resignation');
 
     // Broadcast to opponent
@@ -156,13 +146,31 @@ const BattleInterface: React.FC = () => {
   };
 
   const handleOfferDraw = () => {
-    // For simplicity, automatically accept draw in this version
-    saveGameResult(null, 'draw');
+    if (gameStatus !== 'playing') return;
+    showToast('已向对方发起求和申请...', 'info');
     supabase.channel(`match_${matchId}`).send({
       type: 'broadcast',
-      event: 'game_over',
-      payload: { winnerId: null, type: 'draw' },
+      event: 'offer_draw',
+      payload: { from: user?.id },
     });
+  };
+
+  const respondToDraw = (accept: boolean) => {
+    setIncomingDrawOffer(false);
+    if (accept) {
+      saveGameResult(null, 'draw');
+      supabase.channel(`match_${matchId}`).send({
+        type: 'broadcast',
+        event: 'draw_response',
+        payload: { accepted: true },
+      });
+    } else {
+      supabase.channel(`match_${matchId}`).send({
+        type: 'broadcast',
+        event: 'draw_response',
+        payload: { accepted: false },
+      });
+    }
   };
 
   useEffect(() => {
@@ -173,10 +181,20 @@ const BattleInterface: React.FC = () => {
         setResultModal({ winner: payload.winnerId === user?.id ? 'You' : (payload.winnerId ? 'Opponent' : null), type: payload.type });
         setGameStatus('finished');
       })
+      .on('broadcast', { event: 'offer_draw' }, () => {
+        setIncomingDrawOffer(true);
+      })
+      .on('broadcast', { event: 'draw_response' }, ({ payload }) => {
+        if (payload.accepted) {
+          saveGameResult(null, 'draw');
+        } else {
+          showToast('对方拒绝了您的求和申请', 'error');
+        }
+      })
       .subscribe();
 
     return () => { channel.unsubscribe(); };
-  }, [matchId, user]);
+  }, [matchId, user, saveGameResult]);
 
   // Coordinate Projection for Relative POV
   const getX = (engineX: number) => (myRole === 'black' ? 8 - engineX : engineX);
@@ -194,8 +212,10 @@ const BattleInterface: React.FC = () => {
 
     if (selectedPiece) {
       const from = { ...selectedPiece.position };
-      const success = engine.movePiece(selectedPiece, x, y);
-      if (success) {
+      const rejectionReason = engine.getMoveRejectionReason(selectedPiece, x, y);
+
+      if (!rejectionReason) {
+        engine.movePiece(selectedPiece, x, y);
         setBoard([...engine.pieces]);
         setTurn(engine.turn);
         setSelectedPiece(null);
@@ -226,6 +246,7 @@ const BattleInterface: React.FC = () => {
         if (pieceAt && pieceAt.color === turn) {
           setSelectedPiece(pieceAt);
         } else {
+          showToast(rejectionReason, 'error');
           setSelectedPiece(null);
         }
       }
@@ -483,6 +504,38 @@ const BattleInterface: React.FC = () => {
                     {board.map(renderPiece)}
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Toast Notification */}
+        {toast && (
+          <div className={`fixed top-20 left-1/2 -translate-x-1/2 z-[100] px-6 py-3 rounded-full shadow-2xl animate-in slide-in-from-top duration-300 font-bold text-white ${toast.type === 'error' ? 'bg-red-600/90' : toast.type === 'success' ? 'bg-green-600/90' : 'bg-blue-600/90'
+            }`}>
+            {toast.message}
+          </div>
+        )}
+
+        {/* Incoming Draw Offer Modal */}
+        {incomingDrawOffer && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+            <div className="bg-[#1a1a1a] border-2 border-[#4deeff] rounded-2xl p-8 max-w-sm w-full text-center shadow-[0_0_50px_rgba(0,210,255,0.3)] animate-in zoom-in duration-300">
+              <h3 className="text-2xl font-bold text-[#4deeff] mb-4">求和申请</h3>
+              <p className="text-gray-300 mb-8 text-lg">对方发起了求和申请，是否接受？</p>
+              <div className="flex gap-4">
+                <button
+                  onClick={() => respondToDraw(true)}
+                  className="flex-1 bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl transition-colors"
+                >
+                  接受
+                </button>
+                <button
+                  onClick={() => respondToDraw(false)}
+                  className="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-3 rounded-xl transition-colors"
+                >
+                  拒绝
+                </button>
               </div>
             </div>
           </div>

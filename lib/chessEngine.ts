@@ -97,86 +97,105 @@ export class ChessEngine {
     }
 
     isValidMove(piece: Piece, toX: number, toY: number, overridePieces?: Piece[], skipCheckDetection = false): boolean {
+        return this.getMoveRejectionReason(piece, toX, toY, overridePieces, skipCheckDetection) === null;
+    }
+
+    getMoveRejectionReason(piece: Piece, toX: number, toY: number, overridePieces?: Piece[], skipCheckDetection = false): string | null {
         const currentPieces = overridePieces || this.pieces;
-        if (toX < 0 || toX > 8 || toY < 0 || toY > 9) return false;
+        if (toX < 0 || toX > 8 || toY < 0 || toY > 9) return "越过棋盘边界";
         const targetPiece = currentPieces.find(p => p.position.x === toX && p.position.y === toY);
-        if (targetPiece && targetPiece.color === piece.color) return false;
+        if (targetPiece && targetPiece.color === piece.color) return "该位置已有己方棋子";
 
         const dx = Math.abs(toX - piece.position.x);
         const dy = Math.abs(toY - piece.position.y);
+        const sy = toY - piece.position.y;
+        const sx = toX - piece.position.x;
 
         let basicValid = false;
 
         switch (piece.type) {
             case 'king':
-                if (toX < 3 || toX > 5) break;
-                if (piece.color === 'red' && toY > 2) break;
-                if (piece.color === 'black' && toY < 7) break;
-                basicValid = (dx === 1 && dy === 0) || (dx === 0 && dy === 1);
+                if (toX < 3 || toX > 5) return "帅/将不能离开九宫";
+                if (piece.color === 'red' && toY > 2) return "帅不能离开九宫";
+                if (piece.color === 'black' && toY < 7) return "将不能离开九宫";
+                if (!((dx === 1 && dy === 0) || (dx === 0 && dy === 1))) return "帅/将只能走直线";
+                basicValid = true;
                 break;
 
             case 'advisor':
-                if (toX < 3 || toX > 5) break;
-                if (piece.color === 'red' && toY > 2) break;
-                if (piece.color === 'black' && toY < 7) break;
-                basicValid = dx === 1 && dy === 1;
+                if (toX < 3 || toX > 5) return "士不能离开九宫";
+                if (piece.color === 'red' && toY > 2) return "士不能离开九宫";
+                if (piece.color === 'black' && toY < 7) return "士不能离开九宫";
+                if (!(dx === 1 && dy === 1)) return "士只能沿斜线行进";
+                basicValid = true;
                 break;
 
             case 'elephant':
-                if (piece.color === 'red' && toY > 4) break;
-                if (piece.color === 'black' && toY < 5) break;
-                if (dx !== 2 || dy !== 2) break;
+                if (piece.color === 'red' && toY > 4) return "相不能过河";
+                if (piece.color === 'black' && toY < 5) return "象不能过河";
+                if (dx !== 2 || dy !== 2) return "相/象只能走田字格";
                 const eyeX = (piece.position.x + toX) / 2;
                 const eyeY = (piece.position.y + toY) / 2;
-                if (currentPieces.find(p => p.position.x === eyeX && p.position.y === eyeY)) break;
+                if (currentPieces.find(p => p.position.x === eyeX && p.position.y === eyeY)) return "相/象眼被塞住了";
                 basicValid = true;
                 break;
 
             case 'knight':
-                if (!((dx === 1 && dy === 2) || (dx === 2 && dy === 1))) break;
+                if (!((dx === 1 && dy === 2) || (dx === 2 && dy === 1))) return "马走日字格";
                 let legX = piece.position.x;
                 let legY = piece.position.y;
                 if (dy === 2) legY += (toY - piece.position.y) / 2;
                 else legX += (toX - piece.position.x) / 2;
-                if (currentPieces.find(p => p.position.x === legX && p.position.y === legY)) break;
+                if (currentPieces.find(p => p.position.x === legX && p.position.y === legY)) return "马腿被别住了";
                 basicValid = true;
                 break;
 
             case 'rook':
-                if (dx !== 0 && dy !== 0) break;
-                basicValid = this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY, currentPieces) === 0;
+                if (dx !== 0 && dy !== 0) return "车只能走直线";
+                if (this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY, currentPieces) !== 0) return "车路径上有障碍";
+                basicValid = true;
                 break;
 
             case 'cannon':
-                if (dx !== 0 && dy !== 0) break;
+                if (dx !== 0 && dy !== 0) return "炮只能走直线";
                 const count = this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY, currentPieces);
-                if (targetPiece) basicValid = count === 1;
-                else basicValid = count === 0;
+                if (targetPiece) {
+                    if (count !== 1) return "炮打翻山，需要一个炮架";
+                } else {
+                    if (count !== 0) return "炮移动路径上有障碍";
+                }
+                basicValid = true;
                 break;
 
             case 'soldier':
-                const forward = piece.color === 'red' ? 1 : -1;
-                if (dy === forward && dx === 0) {
-                    basicValid = true;
-                    break;
-                }
+                const forwardDirection = piece.color === 'red' ? 1 : -1;
+                const isForward = sy === forwardDirection && dx === 0;
                 const crossedRiver = piece.color === 'red' ? piece.position.y > 4 : piece.position.y < 5;
-                if (crossedRiver && dy === 0 && dx === 1) basicValid = true;
+                const isSideways = crossedRiver && dy === 0 && dx === 1;
+
+                if (!isForward && !isSideways) {
+                    if (sy === -forwardDirection) return "兵/卒不能后退";
+                    if (!crossedRiver && dx !== 0) return "兵/卒未过河不能左右移动";
+                    return "兵/卒每次只能走一格"; // Catch-all for other invalid soldier moves
+                }
+                basicValid = true;
                 break;
         }
 
-        if (!basicValid) return false;
+        if (!basicValid) return "无效移动";
 
-        // Final check: Does this move leave the king in check or result in kings facing?
         if (!skipCheckDetection) {
             const nextPieces = currentPieces
                 .filter(p => p.position.x !== toX || p.position.y !== toY)
                 .map(p => p === piece ? { ...p, position: { x: toX, y: toY } } : p);
 
-            if (this.isRedundantCheck(piece.color, nextPieces)) return false;
+            if (this.isRedundantCheck(piece.color, nextPieces)) {
+                if (this.areKingsFacing(nextPieces)) return "将帅不能面对面";
+                return "此走法会导致己方被将军";
+            }
         }
 
-        return true;
+        return null;
     }
 
     // Helper to check if a specific color's king is in check (standalone)
