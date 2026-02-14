@@ -69,14 +69,26 @@ const BattleInterface: React.FC = () => {
 
   // Capture Effect Styles
   const captureEffects: Record<PieceType, { color: string, scale: number, duration: number }> = {
-    king: { color: '#ffd700', scale: 2.5, duration: 1500 }, // GoldenBurst
-    rook: { color: '#00d2ff', scale: 2.0, duration: 1000 }, // ElectricBlue
-    cannon: { color: '#9d50bb', scale: 2.0, duration: 1000 }, // PulsePurple
-    knight: { color: '#2c1a0c', scale: 1.5, duration: 800 }, // InkSplash
-    elephant: { color: '#2c1a0c', scale: 1.5, duration: 800 },
-    advisor: { color: '#2c1a0c', scale: 1.5, duration: 800 },
-    soldier: { color: '#666', scale: 1.2, duration: 600 }, // Smoke
+    king: { color: '#ffd700', scale: 2.5, duration: 2000 }, // GoldenBurst
+    rook: { color: '#00d2ff', scale: 2.0, duration: 1200 }, // ElectricBlue
+    cannon: { color: '#ff0055', scale: 2.0, duration: 1200 }, // PulsePurple -> Vivid Red/Pink
+    knight: { color: '#4a332d', scale: 1.8, duration: 1000 }, // InkSplash -> Lighter Brown/Wood
+    elephant: { color: '#3d5a80', scale: 1.8, duration: 1000 }, // Elephant -> Deep Water Blue
+    advisor: { color: '#8d99ae', scale: 1.8, duration: 1000 },  // Advisor -> Steel Grey
+    soldier: { color: '#ffffff', scale: 1.5, duration: 800 }, // Smoke -> Bright White
   };
+
+  // VFX Cleanup logic
+  useEffect(() => {
+    if (captures.length > 0) {
+      const lastCapture = captures[captures.length - 1];
+      const effect = captureEffects[lastCapture.type];
+      const timer = setTimeout(() => {
+        setCaptures(prev => prev.filter(c => c.id !== lastCapture.id));
+      }, effect.duration + 500); // 500ms buffer
+      return () => clearTimeout(timer);
+    }
+  }, [captures]);
 
   // Helper to show toasts
   const showToast = (message: string, type: 'error' | 'success' | 'info' = 'info') => {
@@ -173,7 +185,11 @@ const BattleInterface: React.FC = () => {
           const blackKing = engine.findKing('black');
           if (!redKing || !blackKing) {
             const winnerColor = redKing ? 'red' : 'black';
-            saveGameResult(players[winnerColor]?.id || null, 'checkmate');
+            const winnerId = players[winnerColor]?.id || null;
+            // Delay result modal for King capture VFX
+            setTimeout(() => {
+              saveGameResult(winnerId, 'checkmate');
+            }, 2000);
           }
         }
       })
@@ -243,7 +259,10 @@ const BattleInterface: React.FC = () => {
         if (!redKing || !blackKing) {
           const winnerColor = redKing ? 'red' : 'black';
           const winnerId = players[winnerColor]?.id || null;
-          saveGameResult(winnerId, 'checkmate');
+          // Delay result modal locally for King capture VFX
+          setTimeout(() => {
+            saveGameResult(winnerId, 'checkmate');
+          }, 2000);
         }
       } else {
         const pieceAt = engine.getPieceAt(x, y);
@@ -295,8 +314,8 @@ const BattleInterface: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background text-foreground">
-      <div className="max-w-4xl w-full">
+    <div className="h-screen flex flex-col items-center justify-center p-2 sm:p-4 bg-background text-foreground overflow-hidden">
+      <div className="max-w-6xl w-full h-full flex flex-col items-center justify-center">
         {/* Result Modal */}
         {resultModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4">
@@ -353,52 +372,54 @@ const BattleInterface: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 w-full animate-in fade-in slide-in-from-bottom-8 duration-700">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 w-full h-[95vh] animate-in fade-in slide-in-from-bottom-8 duration-700 p-2">
             {/* Game Info - Left */}
-            <div className="lg:col-span-1 flex flex-col gap-4">
-              <div className="glass-panel p-6">
-                <h3 className="text-accent-gold font-bold mb-4 flex items-center gap-2">
+            <div className="lg:col-span-1 flex flex-col gap-2 h-full overflow-hidden">
+              <div className="glass-panel p-4 flex-1 overflow-auto">
+                <h3 className="text-accent-gold font-bold mb-2 flex items-center gap-2 text-sm">
                   <span className="w-2 h-2 rounded-full bg-accent-gold animate-pulse"></span>
                   对局信息
                 </h3>
-                <div className="space-y-3 text-sm">
+                <div className="space-y-2 text-xs">
                   <div className="flex justify-between items-center">
-                    <span className="text-foreground/50">黑方 (TOP)</span>
-                    <span className="font-bold">{players.black?.name}</span>
+                    <span className="text-foreground/50">黑方</span>
+                    <span className="font-bold truncate max-w-[100px]">{players.black?.name}</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-foreground/50">红方 (BOTTOM)</span>
-                    <span className="font-bold text-accent-red">{players.red?.name}</span>
+                    <span className="text-foreground/50">红方</span>
+                    <span className="font-bold text-accent-red truncate max-w-[100px]">{players.red?.name}</span>
                   </div>
-                  <div className="mt-4 pt-4 border-t border-white/5 flex justify-between items-center">
+                  <div className="mt-2 pt-2 border-t border-white/5 flex justify-between items-center">
                     <span>当前回合</span>
-                    <span className={`px-2 py-1 rounded font-bold ${turn === 'red' ? 'bg-red-900/40 text-red-500' : 'bg-slate-800 text-slate-200'}`}>
-                      {turn === 'red' ? '红方' : '黑方'}走子
+                    <span className={`px-2 py-0.5 rounded font-bold ${turn === 'red' ? 'bg-red-900/40 text-red-500' : 'bg-slate-800 text-slate-200'}`}>
+                      {turn === 'red' ? '红方' : '黑方'}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="glass-panel p-6 flex flex-col gap-3">
+              <div className="glass-panel p-4 flex flex-col gap-2 shrink-0">
                 <button
                   onClick={handleOfferDraw}
-                  className="w-full py-2 rounded border border-white/10 hover:bg-white/5 transition-colors"
+                  className="w-full py-2 rounded border border-white/10 hover:bg-white/5 transition-colors text-sm"
                 >
                   求和
                 </button>
                 <button
                   onClick={handleResign}
-                  className="w-full py-2 rounded border border-red-900/30 text-red-500 hover:bg-red-900/20 transition-colors"
+                  className="w-full py-2 rounded border border-red-900/30 text-red-500 hover:bg-red-900/20 transition-colors text-sm"
                 >
                   认输
                 </button>
               </div>
 
-              <Navigation />
+              <div className="scale-90 origin-left">
+                <Navigation />
+              </div>
             </div>
 
             {/* Chess Board - Middle/Right */}
-            <div className="lg:col-span-2 flex flex-col items-center relative">
+            <div className="lg:col-span-3 flex flex-col items-center justify-center relative overflow-hidden h-full">
               {/* Check (将军) Notification */}
               {isCheck && (
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
@@ -408,10 +429,10 @@ const BattleInterface: React.FC = () => {
               )}
 
               <div
-                className="relative bg-[#cda978] border-[8px] border-[#4a2e19] rounded shadow-[0_0_60px_rgba(0,0,0,0.5)] select-none"
+                className="relative bg-[#cda978] border-[8px] border-[#4a2e19] rounded shadow-[0_0_60px_rgba(0,0,0,0.5)] select-none shrink-0"
                 style={{
-                  width: 'min(95vw, 850px)',
-                  aspectRatio: '8 / 9',
+                  height: 'min(90vh, 85vh)',
+                  width: 'min(90vw, calc(85vh * 8/9))',
                   padding: '4%',
                   backgroundImage: 'radial-gradient(circle, #e6c596 0%, #cda978 100%)'
                 }}
@@ -577,51 +598,44 @@ const BattleInterface: React.FC = () => {
       {/* Global Style for VFX and Layout */}
       <style jsx global>{`
         @keyframes golden-burst {
-          0% { transform: scale(0); opacity: 1; filter: brightness(2); }
-          50% { transform: scale(var(--vfx-scale)); opacity: 1; filter: brightness(1.5) blur(2px); }
-          100% { transform: scale(calc(var(--vfx-scale) * 1.5)); opacity: 0; filter: blur(10px); }
+          0% { transform: scale(0); opacity: 0; box-shadow: 0 0 100px 50px rgba(255, 215, 0, 0); }
+          50% { transform: scale(var(--vfx-scale)); opacity: 1; box-shadow: 0 0 150px 75px rgba(255, 215, 0, 0.8); }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.5)); opacity: 0; filter: blur(20px); }
         }
         @keyframes electric-blue {
-          0% { transform: scale(0.5) rotate(0); opacity: 1; }
-          25% { transform: scale(1.2) rotate(90deg); filter: hue-rotate(90deg); }
-          100% { transform: scale(var(--vfx-scale)) rotate(180deg); opacity: 0; }
-        }
-        @keyframes pulse-purple {
-          0% { transform: scale(0.8); box-shadow: 0 0 0 0 var(--vfx-color); opacity: 1; }
-          70% { transform: scale(var(--vfx-scale)); box-shadow: 0 0 40px 20px transparent; }
-          100% { transform: scale(calc(var(--vfx-scale) * 1.2)); opacity: 0; }
+          0% { transform: scale(0.5); opacity: 1; filter: brightness(2); }
+          50% { transform: scale(var(--vfx-scale)); filter: brightness(3) drop-shadow(0 0 20px #00d2ff); }
+          100% { transform: scale(calc(var(--vfx-scale) * 1.2)); opacity: 0; filter: blur(5px); }
         }
         @keyframes ink-splash {
-          0% { transform: scale(0.5) perspective(100px) rotateX(0); opacity: 0.8; }
-          100% { transform: scale(var(--vfx-scale)) perspective(100px) rotateX(20deg); opacity: 0; filter: blur(5px); }
+          0% { transform: scale(0.2); opacity: 0.8; }
+          100% { transform: scale(var(--vfx-scale)); opacity: 0; filter: blur(8px); }
         }
-        @keyframes smoke {
-          0% { transform: translateY(0) scale(1); opacity: 0.6; }
-          100% { transform: translateY(-50px) scale(var(--vfx-scale)); opacity: 0; filter: blur(8px); }
+        @keyframes smoke-fade {
+          0% { transform: translateY(0) scale(1); opacity: 0.7; }
+          100% { transform: translateY(-80px) scale(var(--vfx-scale)); opacity: 0; filter: blur(12px); }
         }
 
         .capture-vfx-king {
-          width: 60px; height: 60px; border-radius: 50%;
-          background: radial-gradient(circle, #fff, var(--vfx-color));
+          width: 20px; height: 20px; border-radius: 50%;
+          background: #fff; box-shadow: 0 0 50px #ffd700;
           animation: golden-burst var(--animation-duration) ease-out forwards;
         }
         .capture-vfx-rook, .capture-vfx-cannon {
-          width: 50px; height: 50px; border: 4px solid var(--vfx-color);
+          width: 30px; height: 30px; border: 4px solid var(--vfx-color);
           animation: electric-blue var(--animation-duration) cubic-bezier(0.17, 0.67, 0.83, 0.67) forwards;
-        }
-        .capture-vfx-cannon {
-          animation-name: pulse-purple;
+          background: radial-gradient(circle, var(--vfx-color) 0%, transparent 70%);
         }
         .capture-vfx-knight, .capture-vfx-elephant, .capture-vfx-advisor {
-          width: 80px; height: 80px;
-          background: var(--vfx-color);
-          mask-image: radial-gradient(circle, black 0%, transparent 70%);
+          width: 60px; height: 60px;
+          background: radial-gradient(circle, var(--vfx-color), transparent);
           animation: ink-splash var(--animation-duration) ease-in forwards;
+          mask-image: radial-gradient(circle, black, transparent 80%);
         }
         .capture-vfx-soldier {
-          width: 40px; height: 40px; border-radius: 50%;
-          background: var(--vfx-color);
-          animation: smoke var(--animation-duration) ease-out forwards;
+          width: 30px; height: 30px; border-radius: 50%;
+          background: radial-gradient(circle, #fff, #666);
+          animation: smoke-fade var(--animation-duration) ease-out forwards;
         }
       `}</style>
     </div>
