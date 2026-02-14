@@ -254,7 +254,7 @@ const BattleInterface: React.FC = () => {
           e.stopPropagation();
           handleSquareClick(sx, sy);
         }}
-        className={`absolute z-10 w-[11%] h-[10%] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] flex items-center justify-center text-2xl font-bold transition-all duration-300 cursor-pointer select-none
+        className={`absolute z-10 w-[10.5%] h-[9.5%] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] flex items-center justify-center font-bold transition-all duration-300 cursor-pointer select-none
           ${piece.color === 'red'
             ? 'border-[#ff4d4d] bg-gradient-to-br from-[#ff0000] to-[#8b0000] text-white shadow-[0_0_15px_rgba(255,0,0,0.4)]'
             : 'border-[#4deeff] bg-gradient-to-br from-[#00d2ff] to-[#003d4d] text-[#e0ffff] shadow-[0_0_15px_rgba(0,210,255,0.4)]'}
@@ -262,7 +262,7 @@ const BattleInterface: React.FC = () => {
           animate-in fade-in zoom-in duration-500`}
         style={{ left: `${xPos}%`, top: `${yPos}%` }}
       >
-        <div className="traditional-text text-3xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+        <div className="traditional-text text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
           {piece.color === 'red' ? PIECE_NAMES_RED[piece.type] : PIECE_NAMES_BLACK[piece.type]}
         </div>
       </div>
@@ -451,29 +451,13 @@ const BattleInterface: React.FC = () => {
                   })}
 
                   {/* Palaces (X marks) */}
-                  <svg className="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 8 9">
-                    {/* Top Palace */}
-                    <line
-                      x1={getX(myRole === 'black' ? 3 : 3)} y1={getY(myRole === 'black' ? 7 : 0)}
-                      x2={getX(myRole === 'black' ? 5 : 5)} y2={getY(myRole === 'black' ? 9 : 2)}
-                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
-                    />
-                    <line
-                      x1={getX(myRole === 'black' ? 5 : 5)} y1={getY(myRole === 'black' ? 7 : 0)}
-                      x2={getX(myRole === 'black' ? 3 : 3)} y2={getY(myRole === 'black' ? 9 : 2)}
-                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
-                    />
-                    {/* Bottom Palace */}
-                    <line
-                      x1={getX(myRole === 'black' ? 3 : 3)} y1={getY(myRole === 'black' ? 0 : 7)}
-                      x2={getX(myRole === 'black' ? 5 : 5)} y2={getY(myRole === 'black' ? 2 : 9)}
-                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
-                    />
-                    <line
-                      x1={getX(myRole === 'black' ? 5 : 5)} y1={getY(myRole === 'black' ? 0 : 7)}
-                      x2={getX(myRole === 'black' ? 3 : 3)} y2={getY(myRole === 'black' ? 2 : 9)}
-                      stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8"
-                    />
+                  <svg className="absolute inset-0 w-full h-full pointer-events-none z-0" viewBox="0 0 8 9" preserveAspectRatio="none">
+                    {/* Top Palace Diagonals (Always display top) */}
+                    <line x1="3" y1="0" x2="5" y2="2" stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8" />
+                    <line x1="5" y1="0" x2="3" y2="2" stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8" />
+                    {/* Bottom Palace Diagonals (Always display bottom) */}
+                    <line x1="3" y1="7" x2="5" y2="9" stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8" />
+                    <line x1="5" y1="7" x2="3" y2="9" stroke="#2c1a0c" strokeWidth="0.04" opacity="0.8" />
                   </svg>
 
                   {/* Valid Move Highlights */}

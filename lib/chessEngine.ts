@@ -54,104 +54,169 @@ export class ChessEngine {
         return this.pieces.find(p => p.position.x === x && p.position.y === y);
     }
 
-    isValidMove(piece: Piece, toX: number, toY: number): boolean {
+    isKingInCheck(color: Color, overridePieces?: Piece[]): boolean {
+        const currentPieces = overridePieces || this.pieces;
+        const king = currentPieces.find(p => p.type === 'king' && p.color === color);
+        if (!king) return false;
+
+        const opponentColor = color === 'red' ? 'black' : 'red';
+        const opponentPieces = currentPieces.filter(p => p.color === opponentColor);
+
+        // Standard check: Can any opponent piece move to king's position?
+        for (const p of opponentPieces) {
+            if (this.isValidMove(p, king.position.x, king.position.y, currentPieces, true)) {
+                return true;
+            }
+        }
+
+        // King Face-to-Face rule: Kings cannot face each other directly
+        if (this.areKingsFacing(currentPieces)) {
+            // If they are facing, the king whose turn it just became is effectively under "check" 
+            // from the other king. However, we usually handle this as an invalidating move.
+            return true;
+        }
+
+        return false;
+    }
+
+    areKingsFacing(pieces: Piece[]): boolean {
+        const redKing = pieces.find(p => p.type === 'king' && p.color === 'red');
+        const blackKing = pieces.find(p => p.type === 'king' && p.color === 'black');
+        if (!redKing || !blackKing) return false;
+
+        if (redKing.position.x !== blackKing.position.x) return false;
+
+        const x = redKing.position.x;
+        const start = Math.min(redKing.position.y, blackKing.position.y) + 1;
+        const end = Math.max(redKing.position.y, blackKing.position.y);
+
+        for (let y = start; y < end; y++) {
+            if (pieces.find(p => p.position.x === x && p.position.y === y)) return false;
+        }
+        return true;
+    }
+
+    isValidMove(piece: Piece, toX: number, toY: number, overridePieces?: Piece[], skipCheckDetection = false): boolean {
+        const currentPieces = overridePieces || this.pieces;
         if (toX < 0 || toX > 8 || toY < 0 || toY > 9) return false;
-        const targetPiece = this.getPieceAt(toX, toY);
+        const targetPiece = currentPieces.find(p => p.position.x === toX && p.position.y === toY);
         if (targetPiece && targetPiece.color === piece.color) return false;
 
         const dx = Math.abs(toX - piece.position.x);
         const dy = Math.abs(toY - piece.position.y);
 
+        let basicValid = false;
+
         switch (piece.type) {
             case 'king':
-                // Within palace (3x3), one step horiz or vert
-                if (toX < 3 || toX > 5) return false;
-                if (piece.color === 'red' && toY > 2) return false;
-                if (piece.color === 'black' && toY < 7) return false;
-                return (dx === 1 && dy === 0) || (dx === 0 && dy === 1);
+                if (toX < 3 || toX > 5) break;
+                if (piece.color === 'red' && toY > 2) break;
+                if (piece.color === 'black' && toY < 7) break;
+                basicValid = (dx === 1 && dy === 0) || (dx === 0 && dy === 1);
+                break;
 
             case 'advisor':
-                // Within palace, one step diagonally
-                if (toX < 3 || toX > 5) return false;
-                if (piece.color === 'red' && toY > 2) return false;
-                if (piece.color === 'black' && toY < 7) return false;
-                return dx === 1 && dy === 1;
+                if (toX < 3 || toX > 5) break;
+                if (piece.color === 'red' && toY > 2) break;
+                if (piece.color === 'black' && toY < 7) break;
+                basicValid = dx === 1 && dy === 1;
+                break;
 
             case 'elephant':
-                // Two steps diagonally, cannot cross river, cannot be blocked (eye)
-                if (piece.color === 'red' && toY > 4) return false;
-                if (piece.color === 'black' && toY < 5) return false;
-                if (dx !== 2 || dy !== 2) return false;
+                if (piece.color === 'red' && toY > 4) break;
+                if (piece.color === 'black' && toY < 5) break;
+                if (dx !== 2 || dy !== 2) break;
                 const eyeX = (piece.position.x + toX) / 2;
                 const eyeY = (piece.position.y + toY) / 2;
-                if (this.getPieceAt(eyeX, eyeY)) return false;
-                return true;
+                if (currentPieces.find(p => p.position.x === eyeX && p.position.y === eyeY)) break;
+                basicValid = true;
+                break;
 
             case 'knight':
-                // L-shape, cannot be blocked (leg)
-                if (!((dx === 1 && dy === 2) || (dx === 2 && dy === 1))) return false;
+                if (!((dx === 1 && dy === 2) || (dx === 2 && dy === 1))) break;
                 let legX = piece.position.x;
                 let legY = piece.position.y;
                 if (dy === 2) legY += (toY - piece.position.y) / 2;
                 else legX += (toX - piece.position.x) / 2;
-                if (this.getPieceAt(legX, legY)) return false;
-                return true;
+                if (currentPieces.find(p => p.position.x === legX && p.position.y === legY)) break;
+                basicValid = true;
+                break;
 
             case 'rook':
-                // Any distance horiz or vert, no pieces in between
-                if (dx !== 0 && dy !== 0) return false;
-                return this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY) === 0;
+                if (dx !== 0 && dy !== 0) break;
+                basicValid = this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY, currentPieces) === 0;
+                break;
 
             case 'cannon':
-                // Horiz or vert. No piece in between if moving. One piece in between if capturing.
-                if (dx !== 0 && dy !== 0) return false;
-                const count = this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY);
-                if (targetPiece) return count === 1;
-                return count === 0;
+                if (dx !== 0 && dy !== 0) break;
+                const count = this.countPiecesInBetween(piece.position.x, piece.position.y, toX, toY, currentPieces);
+                if (targetPiece) basicValid = count === 1;
+                else basicValid = count === 0;
+                break;
 
             case 'soldier':
-                // One step forward. If crossed river, can move sideways.
                 const forward = piece.color === 'red' ? 1 : -1;
-                if (dy === forward && dx === 0) return true;
+                if (dy === forward && dx === 0) {
+                    basicValid = true;
+                    break;
+                }
                 const crossedRiver = piece.color === 'red' ? piece.position.y > 4 : piece.position.y < 5;
-                if (crossedRiver && dy === 0 && dx === 1) return true;
-                return false;
+                if (crossedRiver && dy === 0 && dx === 1) basicValid = true;
+                break;
         }
-        return false;
+
+        if (!basicValid) return false;
+
+        // Final check: Does this move leave the king in check or result in kings facing?
+        if (!skipCheckDetection) {
+            const nextPieces = currentPieces
+                .filter(p => p.position.x !== toX || p.position.y !== toY)
+                .map(p => p === piece ? { ...p, position: { x: toX, y: toY } } : p);
+
+            if (this.isRedundantCheck(piece.color, nextPieces)) return false;
+        }
+
+        return true;
     }
 
-    isKingInCheck(color: Color): boolean {
-        const king = this.findKing(color);
+    // Helper to check if a specific color's king is in check (standalone)
+    private isRedundantCheck(color: Color, pieces: Piece[]): boolean {
+        const king = pieces.find(p => p.type === 'king' && p.color === color);
         if (!king) return false;
 
         const opponentColor = color === 'red' ? 'black' : 'red';
-        const opponentPieces = this.pieces.filter(p => p.color === opponentColor);
+        const opponentPieces = pieces.filter(p => p.color === opponentColor);
 
         for (const p of opponentPieces) {
-            if (this.isValidMove(p, king.position.x, king.position.y)) {
+            if (this.isValidMove(p, king.position.x, king.position.y, pieces, true)) {
                 return true;
             }
         }
+
+        if (this.areKingsFacing(pieces)) return true;
+
         return false;
     }
 
-    findKing(color: Color): Piece | undefined {
-        return this.pieces.find(p => p.type === 'king' && p.color === color);
+    findKing(color: Color, pieces?: Piece[]): Piece | undefined {
+        const currentPieces = pieces || this.pieces;
+        return currentPieces.find(p => p.type === 'king' && p.color === color);
     }
 
-    countPiecesInBetween(x1: number, y1: number, x2: number, y2: number): number {
+    countPiecesInBetween(x1: number, y1: number, x2: number, y2: number, pieces?: Piece[]): number {
+        const currentPieces = pieces || this.pieces;
         let count = 0;
         if (x1 === x2) {
             const start = Math.min(y1, y2) + 1;
             const end = Math.max(y1, y2);
             for (let y = start; y < end; y++) {
-                if (this.getPieceAt(x1, y)) count++;
+                if (currentPieces.find(p => p.position.x === x1 && p.position.y === y)) count++;
             }
         } else if (y1 === y2) {
             const start = Math.min(x1, x2) + 1;
             const end = Math.max(x1, x2);
             for (let x = start; x < end; x++) {
-                if (this.getPieceAt(x, y1)) count++;
+                if (currentPieces.find(p => p.position.x === x && p.position.y === y1)) count++;
             }
         }
         return count;
